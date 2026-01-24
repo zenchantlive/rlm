@@ -1,0 +1,180 @@
+import { ContextStore } from '../db/context-store';
+import { SearchService } from '../search/search-service';
+import { LLMClient, LLMConfig } from '../llm/types';
+import { SubcallCache } from '../llm/subcall-cache';
+import { Budget } from './budget';
+
+export class ToolRuntime {
+    private searchService: SearchService;
+    private cache: SubcallCache;
+
+    constructor(
+        private contextStore: ContextStore,
+        private llmClient: LLMClient,
+        private budget: Budget,
+        private subModelConfig: LLMConfig
+    ) {
+        this.searchService = new SearchService(contextStore);
+        this.cache = new SubcallCache();
+    }
+
+    async context_stats(sessionId: string) {
+        const stats = await this.contextStore.getStats(sessionId);
+        console.log('[RLM TOOL] context_stats →', JSON.stringify(stats));
+        return stats;
+    }
+
+    async list_entries(sessionId: string, type?: string, limit = 50, offset = 0, newest_first = true) {
+        const entries = await this.contextStore.listEntries(sessionId, { type, limit, offset, newest_first });
+        console.log(`[RLM TOOL] list_entries(type=${type}, limit=${limit}) → ${entries.length} entries`);
+        return entries;
+    }
+
+    async get_entry(sessionId: string, entryId: string, maxChars = 8000) {
+        // Validate entryId - it must be a non-empty string
+        if (!entryId || typeof entryId !== 'string' || entryId === 'undefined' || entryId === 'null') {
+            console.log(`[RLM TOOL] get_entry(${entryId}) → INVALID: entryId must be a valid string obtained from list_entries, search_terms, or search_entries`);
+            throw new Error(`Invalid entryId "${entryId}". You must first use list_entries, search_terms, or search_entries to get valid entry IDs.`);
+        }
+
+        const entry = await this.contextStore.getEntry(sessionId, entryId);
+        if (!entry) {
+            console.log(`[RLM TOOL] get_entry(${entryId}) → NOT FOUND`);
+            return { error: `Entry with ID "${entryId}" not found. Use list_entries to see available entries.` };
+        }
+
+        const text = entry.text.length > maxChars
+            ? entry.text.substring(0, maxChars) + '\n[TRUNCATED: content exceeds maxChars limit]'
+            : entry.text;
+
+        console.log(`[RLM TOOL] get_entry(${entryId}) → ${text.length} chars (type: ${entry.type})`);
+        return text;
+    }
+
+    async get_entries(sessionId: string, entryIds: string[], maxCharsEach = 4000) {
+        const entries = await this.contextStore.getEntriesByIds(sessionId, entryIds);
+        return entries.map(e => ({
+            entryId: e.entryId,
+            type: e.type,
+            text: e.text.length > maxCharsEach
+                ? e.text.substring(0, maxCharsEach) + '\n[TRUNCATED]'
+                : e.text
+        }));
+    }
+
+    /**
+     * Perform term-based search using Level 1 Index.
+     * This is the preferred search method for keyword retrieval.
+     */
+    async search_terms(sessionId: string, query: string, limit = 20) {
+        const results = await this.searchService.search(sessionId, query, limit);
+        console.log(`[RLM TOOL] search_terms("${query}") → ${results.length} results`);
+        return results;
+    }
+
+    /**
+     * Perform fallback substring search directly against stored entries.
+     * Use this when term-based search yields insufficient results.
+     * Bypasses the index entirely for direct text matching.
+     */
+    async search_entries(sessionId: string, query: string, types?: string[], limit = 20) {
+        // Explicit substring search bypassing index
+        const entries = this.contextStore.searchEntriesSubstring(sessionId, query, types, limit);
+
+        console.log(`[RLM TOOL] search_entries("${query}") → ${entries.length} results`);
+        if (entries.length > 0) {
+            console.log(`[RLM TOOL] search_entries found entryIds:`, entries.map(e => e.entryId));
+        }
+
+        return entries.map(entry => ({
+            entryId: entry.entryId,
+            score: this.calculateSubstringScore(entry.text, query),
+            terms: [], // No terms extracted for substring search
+            turnId: entry.turnId,
+            type: entry.type,
+            snippet: this.extractSnippet(entry.text, query),
+            metaPreview: {
+                type: entry.type,
+                turnId: entry.turnId,
+                createdAt: entry.createdAt,
+                charLen: entry.meta.charLen
+            }
+        }));
+    }
+
+    /**
+     * Calculate a simple score for substring matches
+     * Higher score for more occurrences and exact matches
+     */
+    private calculateSubstringScore(text: string, query: string): number {
+        const lowerText = text.toLowerCase();
+        const lowerQuery = query.toLowerCase();
+
+        // Count occurrences
+        let count = 0;
+        let pos = 0;
+        while ((pos = lowerText.indexOf(lowerQuery, pos)) !== -1) {
+            count++;
+            pos += lowerQuery.length;
+        }
+
+        // Base score of 5, plus 1 per additional occurrence
+        return Math.min(5 + count, 10);
+    }
+
+    /**
+     * Extract a snippet around the first match of the query
+     */
+    private extractSnippet(text: string, query: string, length = 200): string {
+        const index = text.toLowerCase().indexOf(query.toLowerCase());
+        if (index === -1) return text.substring(0, length);
+
+        const start = Math.max(0, index - Math.floor(length / 2));
+        const end = Math.min(text.length, start + length);
+        let snippet = text.substring(start, end);
+
+        if (start > 0) snippet = '...' + snippet;
+        if (end < text.length) snippet = snippet + '...';
+
+        return snippet;
+    }
+
+    async llm_query(sessionId: string, text: string, instruction: string, modelOverride?: string) {
+        if (!this.budget.canMakeSubcall(text.length)) {
+            throw new Error(`Budget exceeded or input too large: ${this.budget.getStatus()}`);
+        }
+
+        const model = modelOverride || this.subModelConfig.model;
+
+        // Check cache
+        const cached = await this.cache.get(text, instruction, model);
+        if (cached) {
+            console.log(`[RLM TOOL] llm_query(${text.length} chars) → CACHED result`);
+            return { result: cached, cached: true };
+        }
+
+        console.log(`[RLM TOOL] llm_query calling SUB-AGENT with ${text.length} chars, instruction: "${instruction.substring(0, 50)}..."`);
+
+        // Make sub-agent call
+        const response = await this.llmClient.callSub([
+            { role: 'system', content: 'You are a specialized sub-agent processing context chunks for a root agent.' },
+            { role: 'user', content: `INSTRUCTION: ${instruction}\n\nCONTEXT:\n${text}` }
+        ], { ...this.subModelConfig, model });
+
+        const result = response.content || '';
+
+        // Update budget and cache
+        this.budget.recordSubcall(text.length, result.length);
+        await this.cache.set(text, instruction, model, result);
+
+        console.log(`[RLM TOOL] llm_query SUB-AGENT returned ${result.length} chars`);
+        return { result, cached: false };
+    }
+
+    async window_entry(sessionId: string, entryId: string, start: number, length: number) {
+        const entry = await this.contextStore.getEntry(sessionId, entryId);
+        if (!entry) return null;
+
+        return entry.text.substring(start, start + length);
+    }
+}
