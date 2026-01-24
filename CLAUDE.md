@@ -1,10 +1,12 @@
-# CLAUDE.md
+# CLAUDE.md - Turtlez
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview
 
-RLM (Recursive Language Model) Chat System - a Next.js application implementing a pattern where context grows with each conversation turn and is stored externally. The root LLM never receives full context in its prompt but accesses it through a sandboxed REPL environment with bounded outputs and controlled sub-agent calls.
+**Turtlez (RLM-JS)** - An NPM-based implementation of the Recursive Language Model (RLM) pattern. It implements a system where context grows with each conversation turn and is stored externally in a SQLite-backed context store. The root LLM never receives full context in its prompt but accesses it through a sandboxed REPL environment with bounded outputs and controlled sub-agent calls.
+
+The project is evolving into an **Agentic Coding Environment** with infinite context capabilities.
 # CRITICAL: Runtime Selection
 **DO NOT use `bun run dev`** - Bun v1.3.x doesn't support `better-sqlite3` native bindings.
 
