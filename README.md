@@ -10,8 +10,8 @@ The goal of Turtlez is to transition from a simple RLM chat interface into a ful
 
 ## 📚 References
 
-- **Paper**: [Recursive Language Models (arXiv:2512.24601v1)](https://arxiv.org/html/2512.24601v1)
-- **Original Implementation**: [fullstackwebdev/rlm_repl (Python)](https://github.com/fullstackwebdev/rlm_repl)
+- **Paper**: [Recursive Language Models](https://arxiv.org/html/2512.24601v1)
+- **Original Implementation**: [RLM REPL)](https://github.com/fullstackwebdev/rlm_repl)
 
 ## 🗺️ Roadmap
 
