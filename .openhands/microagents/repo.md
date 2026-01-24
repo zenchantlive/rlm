@@ -31,7 +31,7 @@ The project is organized as follows:
 The application is built with Next.js. To set up and run:
 
 1. Install dependencies: `npm install` (or `yarn install`)
-2. Configure environment variables (see `.env.local` for reference)
+2. Configure environment variables (see `.env.example` for reference)
 3. Run development server: `npm run dev`
 4. Build for production: `npm run build`
 5. Start production server: `npm start`
