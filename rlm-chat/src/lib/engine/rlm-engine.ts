@@ -234,11 +234,10 @@ export class RLMEngine {
                 maxTokens: 4096 // Allow full-length responses
             });
 
-            // DEBUG: Log LLM response
+            // DEBUG: Log LLM response (avoid logging actual content to prevent exposure)
             console.log('[RLMEngine] LLM response:', {
                 hasContent: !!response.content,
                 contentLength: response.content?.length || 0,
-                contentPreview: response.content?.substring(0, 200) || '(empty)',
                 toolCallsCount: response.toolCalls?.length || 0,
                 toolCalls: response.toolCalls?.map(tc => tc.function.name) || [],
                 finishReason: response.finishReason
