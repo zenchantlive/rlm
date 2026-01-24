@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__plugin_serena_serena__activate_project",
+      "mcp__plugin_serena_serena__check_onboarding_performed",
+      "mcp__plugin_serena_serena__onboarding",
+      "mcp__plugin_serena_serena__list_dir",
+      "mcp__plugin_serena_serena__read_file",
+      "mcp__plugin_serena_serena__get_symbols_overview",
+      "mcp__plugin_serena_serena__write_memory",
+      "mcp__plugin_serena_serena__think_about_whether_you_are_done",
+      "mcp__plugin_serena_serena__read_memory",
+      "mcp__plugin_serena_serena__find_symbol",
+      "Bash(npm run test:*)",
+      "Bash(bun test:*)",
+      "Bash(bun install:*)",
+      "Bash(npx vitest:*)",
+      "Bash(npm rebuild:*)",
+      "mcp__plugin_serena_serena__edit_memory",
+      "mcp__plugin_serena_serena__think_about_collected_information",
+      "Bash(xxd:*)",
+      "Bash(ls:*)",
+      "Bash(node -e \"console.log\\(''Key from env:'', process.env.OPENROUTER_API_KEY || ''NOT SET''\\)\")",
+      "Bash(node -e:*)",
+      "mcp__plugin_serena_serena__replace_content",
+      "Bash(find:*)",
+      "Bash(node node_modules/typescript/lib/tsc.js:*)",
+      "Bash(pkill:*)",
+      "Bash(node:*)",
+      "Bash(bunx vitest:*)",
+      "Bash(bun run test:*)",
+      "Bash(./node_modules/.bin/vitest.exe:*)"
+    ]
+  }
+}

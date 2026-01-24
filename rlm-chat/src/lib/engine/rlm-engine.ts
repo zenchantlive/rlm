@@ -1,0 +1,683 @@
+// src/lib/engine/rlm-engine.ts
+
+import crypto from 'crypto';
+import { getContextStore, ContextStore, RunBudget, ContextEntry } from '../db/context-store';
+import { OpenRouterClient } from '../llm/openrouter-client';
+import { LLMClient, LLMMessage, ToolDefinition } from '../llm/types';
+import { ToolRuntime } from '../runtime/tool-runtime';
+import { Budget } from '../runtime/budget';
+import { extractFinalAnswer } from '../agent/final-parser';
+import { ROOT_SYSTEM_PROMPT, COMPACTION_PROMPT } from '../agent/prompts';
+import { REPL_TOOLS } from '../agent/tools';
+import { IndexingService } from '../indexing/indexing-service';
+import { CancellationToken, CancellationError } from './cancellation';
+import {
+    RLMRun,
+    RLMEngineConfig,
+    RLMRunResult,
+    RunProgressCallback,
+    RLMOperation
+} from './types';
+
+// Default budget configuration
+const DEFAULT_BUDGET: RunBudget = {
+    maxIterations: 8,
+    maxSubcalls: 40,
+    maxInputCharsPerSubcall: 200000,
+    maxRuntimeMs: 90000,
+    usedIterations: 0,
+    usedSubcalls: 0,
+    usedInputChars: 0,
+    usedOutputChars: 0,
+    startTime: 0
+};
+
+// Default engine configuration
+const DEFAULT_CONFIG: RLMEngineConfig = {
+    rootModel: 'google/gemini-3-flash-preview',
+    subModel: 'google/gemini-3-flash-preview',
+    temperature: 0.7,
+    defaultBudget: DEFAULT_BUDGET
+};
+
+/**
+ * RLMEngine orchestrates the Recursive Language Model conversation loop.
+ * It manages the root agent, tool execution, and context growth.
+ */
+export class RLMEngine {
+    private contextStore: ContextStore;
+    private llmClient: LLMClient;
+    private indexingService: IndexingService;
+    private config: RLMEngineConfig;
+
+    constructor(config?: Partial<RLMEngineConfig>) {
+        // Merge with defaults
+        this.config = { ...DEFAULT_CONFIG, ...config };
+
+        // Get shared ContextStore instance
+        this.contextStore = getContextStore();
+
+        // Create LLM client
+        this.llmClient = new OpenRouterClient();
+
+        // Initialize indexing service
+        this.indexingService = new IndexingService(this.contextStore);
+    }
+
+    /**
+     * Initialize a new run with fresh budget and state.
+     */
+    initializeRun(sessionId: string, query: string): RLMRun {
+        const runId = crypto.randomUUID();
+        const now = Date.now();
+
+        return {
+            runId,
+            sessionId,
+            query,
+            operations: [],
+            budget: {
+                ...this.config.defaultBudget,
+                startTime: now
+            },
+            modelConfig: {
+                rootModel: this.config.rootModel,
+                subModel: this.config.subModel,
+                temperature: this.config.temperature
+            },
+            status: 'running',
+            startTime: now
+        };
+    }
+
+    /**
+     * Execute a complete RLM run.
+     */
+    async executeRun(
+        sessionId: string,
+        query: string,
+        options?: {
+            cancellationToken?: CancellationToken;
+            onProgress?: RunProgressCallback;
+        }
+    ): Promise<RLMRunResult> {
+        const run = this.initializeRun(sessionId, query);
+        const cancellationToken = options?.cancellationToken ?? new CancellationToken(
+            this.config.defaultBudget.maxRuntimeMs
+        );
+        const onProgress = options?.onProgress;
+
+        // Create budget tracker
+        const budget = new Budget(run.budget);
+
+        // Create tool runtime
+        const toolRuntime = new ToolRuntime(
+            this.contextStore,
+            this.llmClient,
+            budget,
+            { model: this.config.subModel, temperature: 0.5 }
+        );
+
+        // Emit run started event
+        onProgress?.({
+            type: 'run_started',
+            data: { runId: run.runId, query }
+        });
+
+        try {
+            // Check for immediate cancellation
+            if (cancellationToken.isCancelled) {
+                run.status = 'canceled';
+            } else {
+                // Main execution loop
+                await this.runLoop(run, toolRuntime, budget, cancellationToken, onProgress);
+            }
+        } catch (error) {
+            if (error instanceof CancellationError) {
+                run.status = 'canceled';
+            } else {
+                run.status = 'error';
+                run.error = error instanceof Error ? error.message : 'Unknown error';
+                console.error('RLM run error:', error);
+            }
+        } finally {
+            // Cleanup cancellation token
+            cancellationToken.cleanup();
+        }
+
+        // Commit context entries if run completed successfully
+        let entriesCreated: string[] = [];
+        let indexSnapshotCreated = false;
+        let compactionTriggered = false;
+
+        if (run.status === 'complete' && run.finalAnswer) {
+            // Note: Context commit should ideally be a single transaction
+            // We'll wrap these in a transaction in commitRunToContext
+            const commitResult = await this.commitRunToContext(
+                sessionId,
+                query,
+                run.finalAnswer,
+                run.runId
+            );
+            entriesCreated = commitResult.entriesCreated;
+            indexSnapshotCreated = commitResult.indexSnapshotCreated;
+            compactionTriggered = commitResult.compactionTriggered;
+        }
+
+        // Emit run finished event
+        onProgress?.({
+            type: 'run_finished',
+            data: {
+                runId: run.runId,
+                status: run.status,
+                totalTime: Date.now() - run.startTime
+            }
+        });
+
+        // Store run trace
+        this.contextStore.createRunTrace({
+            sessionId,
+            query,
+            status: run.status,
+            budget: budget.getConfig(),
+            operations: run.operations as RLMOperation[],
+            modelConfig: run.modelConfig,
+            finalAnswer: run.finalAnswer
+        });
+
+        return {
+            run,
+            entriesCreated,
+            indexSnapshotCreated,
+            compactionTriggered
+        };
+    }
+
+    /**
+     * Main RLM loop: call LLM → execute tools → check for FINAL → repeat.
+     */
+    private async runLoop(
+        run: RLMRun,
+        toolRuntime: ToolRuntime,
+        budget: Budget,
+        cancellationToken: CancellationToken,
+        onProgress?: RunProgressCallback
+    ): Promise<void> {
+        const messages: LLMMessage[] = [
+            { role: 'system', content: ROOT_SYSTEM_PROMPT },
+            { role: 'user', content: run.query }
+        ];
+
+        const tools: ToolDefinition[] = REPL_TOOLS;
+
+        while (!budget.isExceeded()) {
+            // Check for cancellation before each iteration
+            cancellationToken.throwIfCancelled();
+
+            // Record iteration
+            budget.recordIteration();
+            run.budget = budget.getConfig();
+
+            // Budget Pressure: If we are running low on iterations, force the model to wrap up
+            const remainingIterations = run.budget.maxIterations - run.budget.usedIterations;
+            if (remainingIterations <= 2) {
+                messages.push({
+                    role: 'system',
+                    content: `WARNING: You have only ${remainingIterations} iterations remaining. You MUST stop searching and provide your Final Answer now based on the information you have found so far. Do not call any more tools unless absolutely necessary. Output FINAL(...) now.`
+                });
+            }
+
+            // Call root LLM
+            const response = await this.llmClient.callRoot(messages, tools, {
+                model: run.modelConfig.rootModel,
+                temperature: run.modelConfig.temperature,
+                maxTokens: 4096 // Allow full-length responses
+            });
+
+            // DEBUG: Log LLM response (avoid logging actual content to prevent exposure)
+            console.log('[RLMEngine] LLM response:', {
+                hasContent: !!response.content,
+                contentLength: response.content?.length || 0,
+                toolCallsCount: response.toolCalls?.length || 0,
+                toolCalls: response.toolCalls?.map(tc => tc.function.name) || [],
+                finishReason: response.finishReason
+            });
+
+            // Check for FINAL answer in content
+            if (response.content) {
+                const finalAnswer = extractFinalAnswer(response.content);
+                if (finalAnswer) {
+                    console.log('[RLMEngine] FINAL answer found:', finalAnswer.substring(0, 100));
+                    run.finalAnswer = finalAnswer;
+                    run.status = 'complete';
+
+                    onProgress?.({
+                        type: 'final_answer',
+                        data: { answer: finalAnswer }
+                    });
+
+                    return;
+                }
+
+                // Add assistant message to conversation
+                messages.push({ role: 'assistant', content: response.content });
+            }
+
+            // Execute tool calls if present
+            if (response.toolCalls && response.toolCalls.length > 0) {
+                // Check cancellation before processing tools
+                cancellationToken.throwIfCancelled();
+
+                for (const toolCall of response.toolCalls) {
+                    const operation = await this.executeToolCall(
+                        run,
+                        toolRuntime,
+                        toolCall,
+                        onProgress
+                    );
+
+                    // Add tool result to messages
+                    messages.push({
+                        role: 'tool',
+                        content: JSON.stringify(operation.result),
+                        tool_call_id: toolCall.id,
+                        name: toolCall.function.name
+                    });
+                }
+            }
+
+            // If no tool calls and no FINAL, something went wrong or LLM is being chatty
+            if ((!response.toolCalls || response.toolCalls.length === 0) && !response.content?.includes('FINAL')) {
+                messages.push({
+                    role: 'user',
+                    content: 'Please continue your analysis or provide FINAL(your answer).'
+                });
+            }
+        }
+
+        // Budget exceeded - Force a graceful exit
+        if (run.status === 'running') {
+            run.status = 'budget_exceeded';
+            const fallbackAnswer = "I apologize, but I reached my maximum iteration limit before finding a complete answer. Based on the search steps performed, I was unable to conclude with a specific result. Please try refining your query with more specific keywords.";
+
+            run.finalAnswer = fallbackAnswer;
+
+            console.log('[RLMEngine] Budget exceeded. Providing fallback answer.');
+
+            onProgress?.({
+                type: 'final_answer',
+                data: { answer: fallbackAnswer }
+            });
+        }
+    }
+
+    /**
+     * Execute a single tool call and record the operation.
+     */
+    private async executeToolCall(
+        run: RLMRun,
+        toolRuntime: ToolRuntime,
+        toolCall: { id: string; function: { name: string; arguments: string } },
+        onProgress?: RunProgressCallback
+    ): Promise<RLMOperation> {
+        const startTime = Date.now();
+        const toolName = toolCall.function.name;
+
+        // Parse tool arguments
+        let args: Record<string, unknown> = {};
+        try {
+            args = JSON.parse(toolCall.function.arguments);
+        } catch {
+            console.error('Failed to parse tool arguments:', toolCall.function.arguments);
+        }
+
+        onProgress?.({
+            type: 'operation_started',
+            data: { operation: toolName, params: args }
+        });
+
+        // Execute the tool
+        let result: unknown;
+        try {
+            result = await this.dispatchToolCall(toolRuntime, run.sessionId, toolName, args);
+        } catch (error) {
+            result = { error: error instanceof Error ? error.message : 'Unknown error' };
+        }
+
+        const operation: RLMOperation = {
+            type: toolName,
+            params: args as Record<string, string | number | boolean | undefined>,
+            result: undefined, // Will be set below
+            timestamp: new Date().toISOString(),
+            budgetUsed: {}, // ToolRuntime updates the budget object directly
+            durationMs: Date.now() - startTime
+        };
+
+        // Re-mapping result to a safe type for RLMOperation
+        if (typeof result === 'object' && result !== null) {
+            operation.result = result as Record<string, unknown> | Array<unknown>;
+        } else if (typeof result === 'string' || typeof result === 'number' || typeof result === 'boolean') {
+            operation.result = result;
+        }
+
+        run.operations.push(operation);
+
+        onProgress?.({
+            type: 'operation_completed',
+            data: { operation: toolName, result, duration: operation.durationMs }
+        });
+
+        return operation;
+    }
+
+    /**
+     * Dispatch a tool call to the appropriate ToolRuntime method.
+     */
+    private async dispatchToolCall(
+        toolRuntime: ToolRuntime,
+        sessionId: string,
+        toolName: string,
+        args: Record<string, unknown>
+    ): Promise<unknown> {
+        switch (toolName) {
+            case 'context_stats':
+                return toolRuntime.context_stats(sessionId);
+
+            case 'list_entries':
+                return toolRuntime.list_entries(
+                    sessionId,
+                    args.type as string | undefined,
+                    args.limit as number | undefined,
+                    args.offset as number | undefined,
+                    args.newest_first as boolean | undefined
+                );
+
+            case 'get_entry':
+                return toolRuntime.get_entry(
+                    sessionId,
+                    args.entryId as string,
+                    args.maxChars as number | undefined
+                );
+
+            case 'get_entries':
+                return toolRuntime.get_entries(
+                    sessionId,
+                    args.entryIds as string[],
+                    args.maxCharsEach as number | undefined
+                );
+
+            case 'search_terms':
+                return toolRuntime.search_terms(
+                    sessionId,
+                    args.query as string,
+                    args.limit as number | undefined
+                );
+
+            case 'search_entries':
+                return toolRuntime.search_entries(
+                    sessionId,
+                    args.query as string,
+                    args.types as string[] | undefined,
+                    args.limit as number | undefined
+                );
+
+            case 'llm_query':
+                return toolRuntime.llm_query(
+                    sessionId,
+                    args.text as string,
+                    args.instruction as string,
+                    args.model as string | undefined
+                );
+
+            case 'window_entry':
+                return toolRuntime.window_entry(
+                    sessionId,
+                    args.entryId as string,
+                    args.start as number,
+                    args.length as number
+                );
+
+            default:
+                throw new Error(`Unknown tool: ${toolName}`);
+        }
+    }
+
+    /**
+     * Commit run results to context store.
+     */
+    private async commitRunToContext(
+        sessionId: string,
+        userQuery: string,
+        assistantAnswer: string,
+        runId: string
+    ): Promise<{
+        entriesCreated: string[];
+        indexSnapshotCreated: boolean;
+        compactionTriggered: boolean;
+    }> {
+        const nextTurnId = this.contextStore.getNextTurnId(sessionId);
+        const entriesCreated: string[] = [];
+        let indexSnapshotCreated = false;
+        let compactionTriggered = false;
+
+        try {
+            // Note: better-sqlite3 transactions are synchronous.
+            // We use the transaction wrapper for the atomic parts.
+            this.contextStore.runInTransaction(() => {
+                // Add user entry
+                const userEntry = this.contextStore.addEntrySync({
+                    sessionId,
+                    type: 'turn_user',
+                    turnId: nextTurnId,
+                    source: 'chat',
+                    text: userQuery,
+                    meta: {
+                        charLen: userQuery.length,
+                        tokenEst: Math.ceil(userQuery.length / 4),
+                        hash: crypto.createHash('sha256').update(userQuery).digest('hex').slice(0, 16),
+                        runId
+                    }
+                });
+                entriesCreated.push(userEntry.entryId);
+
+                // Add assistant entry
+                const assistantEntry = this.contextStore.addEntrySync({
+                    sessionId,
+                    type: 'turn_assistant',
+                    turnId: nextTurnId,
+                    source: 'chat',
+                    text: assistantAnswer,
+                    meta: {
+                        charLen: assistantAnswer.length,
+                        tokenEst: Math.ceil(assistantAnswer.length / 4),
+                        hash: crypto.createHash('sha256').update(assistantAnswer).digest('hex').slice(0, 16),
+                        runId
+                    }
+                });
+                entriesCreated.push(assistantEntry.entryId);
+            });
+
+            // Index snapshot trigger (every 10 turns)
+            if (nextTurnId > 0 && nextTurnId % 10 === 0) {
+                try {
+                    await this.indexingService.buildConversationIndexSnapshot(
+                        sessionId,
+                        1,
+                        nextTurnId
+                    );
+                    indexSnapshotCreated = true;
+                } catch (error) {
+                    console.error('Failed to create index snapshot:', error);
+                }
+            }
+
+            // Compaction disabled - pure RLM approach
+            // The root LLM uses tools to search/retrieve context on-demand
+            // and calls sub-agents (llm_query) for just-in-time summarization
+            // No pre-computed summaries needed per RLM paper
+            compactionTriggered = false;
+
+            return {
+                entriesCreated,
+                indexSnapshotCreated,
+                compactionTriggered
+            };
+        } catch (error) {
+            console.error('Failed to commit run to context:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * Compact the context by summarizing old turns.
+     * Takes the oldest 20 turns that haven't been summarized yet.
+     */
+    private async compactContext(sessionId: string, runtime: ToolRuntime): Promise<void> {
+        // Find segments that need compaction
+        const entries = this.contextStore.listEntries(sessionId, {
+            type: 'turn_user', // We use turn_user to identify turns
+            limit: 200,
+            newest_first: false // Oldest first
+        });
+
+        // Filter out entries that are already superseded
+        // Explicitly type validTurns to avoid 'never[]' inference
+        const validTurns: ContextEntry[] = entries.filter(e => !e.meta.supersededBy);
+
+        if (validTurns.length < 20) {
+            return; // Not enough turns to compact
+        }
+
+        const turnsToCompact: ContextEntry[] = validTurns.slice(0, 20);
+        const fromTurnId = turnsToCompact[0].turnId!;
+        const toTurnId = turnsToCompact[turnsToCompact.length - 1].turnId!;
+
+        // Get all related entries in this turn range (assistant turns too)
+        const fullEntries = this.contextStore.getEntriesInTurnRange(sessionId, fromTurnId, toTurnId);
+        const combinedText = fullEntries
+            .map(e => `${e.type === 'turn_user' ? 'User' : 'Assistant'}: ${e.text}`)
+            .join('\n\n');
+
+        // Call sub-agent for summarization
+        const queryResponse = await runtime.llm_query(
+            sessionId,
+            combinedText,
+            COMPACTION_PROMPT
+        ) as { result: string; cached: boolean };
+
+        const summaryText = queryResponse.result;
+
+        if (typeof summaryText !== 'string') {
+            throw new Error('Compaction failed: sub-agent did not return a string');
+        }
+
+        // Save summary and mark entries as superseded
+        this.contextStore.runInTransaction(() => {
+            const summaryEntry = this.contextStore.addEntrySync({
+                sessionId,
+                type: 'summary',
+                source: 'compaction_engine',
+                text: summaryText,
+                meta: {
+                    fromTurnId,
+                    toTurnId,
+                    coveredEntryIds: fullEntries.map(e => e.entryId),
+                    charLen: summaryText.length,
+                    tokenEst: Math.ceil(summaryText.length / 4),
+                    hash: crypto.createHash('sha256').update(summaryText).digest('hex').slice(0, 16)
+                }
+            });
+
+            // Mark original entries as superseded
+            for (const entry of fullEntries) {
+                const updatedMeta = { ...entry.meta, supersededBy: summaryEntry.entryId };
+                this.contextStore.updateEntryMetaSync(entry.entryId, updatedMeta);
+            }
+        });
+
+        console.log(`Compacted turns ${fromTurnId}-${toTurnId} for session ${sessionId}`);
+    }
+
+    /**
+     * Cleanup engine resources.
+     */
+    cleanup(): void {
+        // Nothing to clean up currently
+    }
+
+    /**
+     * Public API: Manually trigger context compaction.
+     * This is called by the compaction API endpoint.
+     */
+    async compactContextManual(
+        sessionId: string,
+        force: boolean = false
+    ): Promise<{
+        compacted: boolean;
+        summaryEntryId?: string;
+        fromTurnId?: number;
+        toTurnId?: number;
+    }> {
+        const contextStore = getContextStore();
+
+        // Check if compaction is needed
+        const stats = contextStore.getStats(sessionId);
+        const COMPACTION_THRESHOLD = 50000; // 50k chars
+
+        if (!force && stats.totalChars <= COMPACTION_THRESHOLD) {
+            return { compacted: false };
+        }
+
+        // Create a budget-isolated tool runtime for compaction
+        const compactionBudget = new Budget({ ...DEFAULT_BUDGET, maxSubcalls: 5 });
+        const compactionRuntime = new ToolRuntime(
+            contextStore,
+            this.llmClient,
+            compactionBudget,
+            { model: this.config.subModel, temperature: 0.3 }
+        );
+
+        // Call private compaction logic
+        await this.compactContext(sessionId, compactionRuntime);
+
+        // Find the summary entry we just created
+        const entries = contextStore.listEntries(sessionId, {
+            type: 'summary',
+            limit: 1,
+            newest_first: true
+        });
+
+        if (entries.length > 0) {
+            const summary = entries[0];
+            return {
+                compacted: true,
+                summaryEntryId: summary.entryId,
+                fromTurnId: typeof summary.meta.fromTurnId === 'number' ? summary.meta.fromTurnId : undefined,
+                toTurnId: typeof summary.meta.toTurnId === 'number' ? summary.meta.toTurnId : undefined
+            };
+        }
+
+        return { compacted: false };
+    }
+}
+
+// Singleton instance
+let _instance: RLMEngine | null = null;
+
+/**
+ * Get the shared RLMEngine instance (lazy singleton).
+ */
+export function getRLMEngine(config?: Partial<RLMEngineConfig>): RLMEngine {
+    if (!_instance) {
+        _instance = new RLMEngine(config);
+    }
+    return _instance;
+}
+
+/**
+ * Reset the RLMEngine singleton (for testing).
+ */
+export function resetRLMEngine(): void {
+    _instance?.cleanup();
+    _instance = null;
+}

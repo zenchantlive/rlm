@@ -1,0 +1,103 @@
+import { ToolDefinition } from '../llm/types';
+
+/**
+ * Tool Definitions for the Root Agent REPL
+ */
+export const REPL_TOOLS: ToolDefinition[] = [
+    {
+        name: 'context_stats',
+        description: 'Get summary statistics of the current session context (total chars, entry counts, etc.)',
+        parameters: {
+            type: 'object',
+            properties: {}
+        }
+    },
+    {
+        name: 'list_entries',
+        description: 'List context entries with metadata including their entryId. Returns entryIds that can be used with get_entry. Use this when searches return 0 results to see what entries exist.',
+        parameters: {
+            type: 'object',
+            properties: {
+                type: { type: 'string', enum: ['doc_chunk', 'turn_user', 'turn_assistant', 'summary', 'index_v1', 'system_meta'], description: 'Filter by entry type. Use "doc_chunk" for uploaded files.' },
+                limit: { type: 'integer', default: 50 },
+                offset: { type: 'integer', default: 0 },
+                newest_first: { type: 'boolean', default: true }
+            }
+        }
+    },
+    {
+        name: 'get_entry',
+        description: 'Retrieve the full text content of a specific entry by its ID. IMPORTANT: The entryId must be obtained from list_entries, search_terms, or search_entries - never invent IDs.',
+        parameters: {
+            type: 'object',
+            properties: {
+                entryId: { type: 'string', description: 'Entry ID obtained from list_entries, search_terms, or search_entries' },
+                maxChars: { type: 'integer', default: 8000 }
+            },
+            required: ['entryId']
+        }
+    },
+    {
+        name: 'get_entries',
+        description: 'Retrieve the text content of multiple entries at once.',
+        parameters: {
+            type: 'object',
+            properties: {
+                entryIds: { type: 'array', items: { type: 'string' } },
+                maxCharsEach: { type: 'integer', default: 4000 }
+            },
+            required: ['entryIds']
+        }
+    },
+    {
+        name: 'search_terms',
+        description: 'Perform a fast, term-based search using the Level 1 Index. Preferred for keyword retrieval.',
+        parameters: {
+            type: 'object',
+            properties: {
+                query: { type: 'string' },
+                limit: { type: 'integer', default: 20 }
+            },
+            required: ['query']
+        }
+    },
+    {
+        name: 'search_entries',
+        description: 'Perform a fallback substring/regex search when term-based search is insufficient.',
+        parameters: {
+            type: 'object',
+            properties: {
+                query: { type: 'string' },
+                types: { type: 'array', items: { type: 'string' } },
+                limit: { type: 'integer', default: 20 }
+            },
+            required: ['query']
+        }
+    },
+    {
+        name: 'llm_query',
+        description: 'Delegate heavy context processing to a sub-agent. Useful for summarization or fact extraction from large chunks.',
+        parameters: {
+            type: 'object',
+            properties: {
+                text: { type: 'string', description: 'The context text to process' },
+                instruction: { type: 'string', description: 'What the sub-agent should do with the text' },
+                model: { type: 'string', description: 'Optional model override' }
+            },
+            required: ['text', 'instruction']
+        }
+    },
+    {
+        name: 'window_entry',
+        description: 'Retrieve a specific window of text from a large entry.',
+        parameters: {
+            type: 'object',
+            properties: {
+                entryId: { type: 'string' },
+                start: { type: 'integer' },
+                length: { type: 'integer' }
+            },
+            required: ['entryId', 'start', 'length']
+        }
+    }
+];
