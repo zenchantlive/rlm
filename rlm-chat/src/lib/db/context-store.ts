@@ -466,8 +466,8 @@ export class ContextStore {
         const startedAt = new Date().toISOString();
 
         const stmt = this.db.prepare(`
-            INSERT INTO run_traces (run_id, session_id, started_at, query, status, budget, operations, model_config)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO run_traces (run_id, session_id, started_at, query, status, budget, operations, model_config, final_answer, ended_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         stmt.run(
@@ -478,7 +478,9 @@ export class ContextStore {
             run.status,
             JSON.stringify(run.budget),
             JSON.stringify(run.operations),
-            JSON.stringify(run.modelConfig)
+            JSON.stringify(run.modelConfig),
+            run.finalAnswer ?? null,
+            run.endedAt ?? null
         );
 
         return {

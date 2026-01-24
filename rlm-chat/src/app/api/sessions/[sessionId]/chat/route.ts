@@ -427,8 +427,6 @@ async function executeRunInBackground(
                             status: finishedData.status,
                             totalTime: finishedData.totalTime,
                             totalOps: stats.totalOps,
-                            totalSubcalls: stats.totalSubcalls,
-                            entriesCreated: stats.entriesCreated.length,
                         });
                         break;
                 }
@@ -462,6 +460,9 @@ async function executeRunInBackground(
         });
 
         pendingRun.isComplete = true;
+    } finally {
+        // Cleanup cancellation token to prevent resource leak
+        sessionManager.removeCancellationToken(cancellationId);
     }
 }
 
