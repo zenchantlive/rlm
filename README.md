@@ -55,6 +55,14 @@ bun run dev
 - **Styling**: Tailwind CSS v4
 - **Testing**: Playwright (E2E), Vitest (Unit)
 
+## 🤝 Contributing
+
+We love contributions! Please see our [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on our "Blog Notebook" strategy for commits and PRs.
+
 ## 📜 License
 
-MIT
+Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
+
+## 🐢 Why Turtlez?
+
+The name is a reference to "Turtles all the way down," an expression of the infinite regress problem. In our context, it represents the recursive nature of the language model—using its own previous outputs and external context to build an infinite tower of reasoning. It's a joke, an inside one, and a philosophy all in one.
