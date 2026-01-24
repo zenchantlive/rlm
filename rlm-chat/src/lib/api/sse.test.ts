@@ -15,7 +15,7 @@ import {
     createSSEResponse,
     createProgressEmitter,
 } from "./sse";
-import { SSEEventType } from "./types";
+import { SSEEventType, SSEEvent } from "./types";
 
 describe("createSSEEvent", () => {
     it("creates a basic SSE event", () => {
@@ -187,10 +187,10 @@ describe("createSSEResponse", () => {
 
 describe("createProgressEmitter", () => {
     it("creates emitter that calls onProgress for events", () => {
-        const events: ReturnType<typeof createProgressEmitter>["onRunStarted"][] = [];
+        const events: SSEEvent[] = [];
 
         const emitter = createProgressEmitter((event) => {
-            events.push(event as any);
+            events.push(event);
         });
 
         emitter.onRunStarted("run-123", "test query", true);
@@ -221,11 +221,11 @@ describe("createProgressEmitter", () => {
     });
 
     it("extracts only metadata from operation results", () => {
-        const receivedEvents: ReturnType<typeof createProgressEmitter>["onOperationCompleted"][] = [];
+        const receivedEvents: SSEEvent[] = [];
 
         const emitter = createProgressEmitter((event) => {
             if (event.type === "operation_completed") {
-                receivedEvents.push(event as any);
+                receivedEvents.push(event);
             }
         });
 

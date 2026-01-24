@@ -10,7 +10,6 @@
 import React, { useEffect, useRef, useCallback, useState } from 'react';
 import type { Message } from '@/lib/api/frontend-types';
 import { MessageBubble } from './MessageBubble';
-import { Badge } from '../ui/Badge';
 
 interface MessageListProps {
     messages: Message[];
@@ -32,7 +31,6 @@ export const MessageList: React.FC<MessageListProps> = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const bottomRef = useRef<HTMLDivElement>(null);
     const [showNewIndicator, setShowNewIndicator] = useState(false);
-    const [lastScrollTop, setLastScrollTop] = useState(0);
     const prevMessageCountRef = useRef(messages.length);
 
     // Auto-scroll to bottom when new messages arrive
@@ -51,7 +49,7 @@ export const MessageList: React.FC<MessageListProps> = ({
                     bottomRef.current?.scrollIntoView({ behavior: scrollBehavior });
                 } else if (showNewMessageIndicator) {
                     // Not at bottom, show indicator
-                    setShowNewIndicator(true);
+                    setTimeout(() => setShowNewIndicator(true), 0);
                 }
             }
         }
@@ -64,17 +62,12 @@ export const MessageList: React.FC<MessageListProps> = ({
         const container = containerRef.current;
         if (!container) return;
 
-        const currentScrollTop = container.scrollTop;
-
         // Check if user scrolled to bottom
         const isAtBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
 
         if (isAtBottom) {
             setShowNewIndicator(false);
         }
-
-        // Track scroll direction
-        setLastScrollTop(currentScrollTop);
     }, []);
 
     // Scroll to bottom

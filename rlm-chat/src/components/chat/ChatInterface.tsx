@@ -7,12 +7,11 @@
 
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback } from 'react';
 import type { Message, BudgetProgress, OperationState } from '@/lib/api/frontend-types';
 import type { RunTrace } from '@/lib/api/types';
 import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
-import { Panel, Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Badge, StatusDot } from '../ui/Badge';
 import { StatusIndicator } from '../status/StatusIndicator';
@@ -53,30 +52,27 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     onResetChat,
     className = '',
 }) => {
-    const [currentStatus, setCurrentStatus] = useState<RunTrace['status'] | 'idle'>('idle');
-
-    // Update status based on processing state
-    useEffect(() => {
-        if (isProcessing) {
-            setCurrentStatus('running');
-        } else if (error) {
-            setCurrentStatus('error');
-        } else if (messages.length > 0) {
-            const lastMessage = messages[messages.length - 1];
-            if (lastMessage.role === 'assistant') {
-                setCurrentStatus(lastMessage.status === 'error' ? 'error' : 'complete');
-            }
-        }
-    }, [isProcessing, error, messages]);
-
     const handleSend = useCallback(async (query: string) => {
         return onSendMessage(query);
     }, [onSendMessage]);
 
     const handleCancel = useCallback(async () => {
         await onCancelRun();
-        setCurrentStatus('canceled');
+        // Status updates via props
     }, [onCancelRun]);
+
+    // Derive status directly from props
+    let currentStatus: RunTrace['status'] | 'idle' = 'idle';
+    if (isProcessing) {
+        currentStatus = 'running';
+    } else if (error) {
+        currentStatus = 'error';
+    } else if (messages.length > 0) {
+        const lastMessage = messages[messages.length - 1];
+        if (lastMessage.role === 'assistant') {
+            currentStatus = lastMessage.status === 'error' ? 'error' : 'complete';
+        }
+    }
 
     // Determine if we can send messages
     const canSend = sessionId !== null && !isProcessing;

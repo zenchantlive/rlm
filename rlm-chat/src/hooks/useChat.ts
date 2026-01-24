@@ -227,12 +227,14 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
         try {
             const response = await apiClient.getContextEntries(sessionId, {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 type: 'turn_user,turn_assistant' as any, // Cast because type definition might be strict enum
                 limit: 100,
                 newest_first: false // Chronological order
             });
 
             if (response.success && response.data?.entries) {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 const historyMessages: Message[] = response.data.entries.map((entry: any) => ({
                     id: entry.entryId,
                     role: entry.type === 'turn_user' ? 'user' : 'assistant',
@@ -256,6 +258,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
 
     useEffect(() => {
         if (sessionId && !historyLoaded) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             loadHistory();
         }
     }, [sessionId, historyLoaded, loadHistory]);

@@ -243,7 +243,7 @@ export class ApiClient {
     async getContextEntries(
         sessionId: string,
         options: ListEntriesQuery = {}
-    ): Promise<ApiResponse<{ entries: any[]; total: number; hasMore: boolean }>> {
+    ): Promise<ApiResponse<{ entries: Record<string, unknown>[]; total: number; hasMore: boolean }>> {
         return this.requestWithRetry(
             `/api/sessions/${sessionId}/context`,
             {

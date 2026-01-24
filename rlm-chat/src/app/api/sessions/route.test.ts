@@ -2,8 +2,8 @@
  * API Endpoint Tests - Sessions
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import path from "path";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { NextRequest } from "next/server";
 
 // Mock the session manager and context store before imports
 const mockSessionManager = {
@@ -40,12 +40,12 @@ describe("POST /api/sessions", () => {
         };
         mockSessionManager.createSession.mockReturnValue(mockSession);
 
-        const request = new Request("http://localhost:3000/api/sessions", {
+        const request = new NextRequest("http://localhost:3000/api/sessions", {
             method: "POST",
             body: JSON.stringify({}),
         });
 
-        const response = await POST(request as any);
+        const response = await POST(request);
         expect(response.status).toBe(201);
 
         const body = await response.json();
@@ -63,12 +63,12 @@ describe("POST /api/sessions", () => {
         };
         mockSessionManager.createSession.mockReturnValue(mockSession);
 
-        const request = new Request("http://localhost:3000/api/sessions", {
+        const request = new NextRequest("http://localhost:3000/api/sessions", {
             method: "POST",
             body: JSON.stringify({ sessionId: providedId }),
         });
 
-        const response = await POST(request as any);
+        const response = await POST(request);
         expect(response.status).toBe(201);
 
         const body = await response.json();
@@ -76,12 +76,12 @@ describe("POST /api/sessions", () => {
     });
 
     it("returns 400 for invalid sessionId format", async () => {
-        const request = new Request("http://localhost:3000/api/sessions", {
+        const request = new NextRequest("http://localhost:3000/api/sessions", {
             method: "POST",
             body: JSON.stringify({ sessionId: "not-a-uuid" }),
         });
 
-        const response = await POST(request as any);
+        const response = await POST(request);
         expect(response.status).toBe(400);
 
         const body = await response.json();
@@ -95,14 +95,14 @@ describe("POST /api/sessions", () => {
             throw new Error("Session already exists");
         });
 
-        const request = new Request("http://localhost:3000/api/sessions", {
+        const request = new NextRequest("http://localhost:3000/api/sessions", {
             method: "POST",
             body: JSON.stringify({
                 sessionId: "550e8400-e29b-41d4-a716-446655440000",
             }),
         });
 
-        const response = await POST(request as any);
+        const response = await POST(request);
         expect(response.status).toBe(409);
 
         const body = await response.json();
@@ -115,12 +115,12 @@ describe("POST /api/sessions", () => {
             throw new Error("Database error");
         });
 
-        const request = new Request("http://localhost:3000/api/sessions", {
+        const request = new NextRequest("http://localhost:3000/api/sessions", {
             method: "POST",
             body: JSON.stringify({}),
         });
 
-        const response = await POST(request as any);
+        const response = await POST(request);
         expect(response.status).toBe(500);
 
         const body = await response.json();
@@ -151,8 +151,8 @@ describe("GET /api/sessions", () => {
         ];
         mockSessionManager.listSessions.mockReturnValue(mockSessions);
 
-        const request = new Request("http://localhost:3000/api/sessions");
-        const response = await GET(request as any);
+        // GET request doesn't need NextRequest necessarily if not used in handler, but for consistency
+        const response = await GET();
         expect(response.status).toBe(200);
 
         const body = await response.json();
@@ -164,8 +164,7 @@ describe("GET /api/sessions", () => {
     it("returns empty list when no sessions exist", async () => {
         mockSessionManager.listSessions.mockReturnValue([]);
 
-        const request = new Request("http://localhost:3000/api/sessions");
-        const response = await GET(request as any);
+        const response = await GET();
         expect(response.status).toBe(200);
 
         const body = await response.json();

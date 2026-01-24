@@ -198,6 +198,7 @@ export function useSSE(
     // Connect on mount if enabled
     useEffect(() => {
         if (enabled && url) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             connect();
         }
 
@@ -209,6 +210,7 @@ export function useSSE(
     // Reset error when connection changes
     useEffect(() => {
         if (isConnected) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setError(null);
         }
     }, [isConnected]);

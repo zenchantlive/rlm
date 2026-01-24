@@ -6,9 +6,9 @@
 
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import type { TraceResponse, TraceSummary } from '@/lib/api/types';
-import { Panel, Card } from '../ui/Card';
+import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { TraceList } from './TraceList';
 import { TraceDetail } from './TraceDetail';
@@ -39,12 +39,7 @@ export const TraceViewer: React.FC<TraceViewerProps> = ({
     onRefresh,
     className = '',
 }) => {
-    const [showDetail, setShowDetail] = useState(false);
-
-    // Sync detail view with selection
-    useEffect(() => {
-        setShowDetail(!!selectedTrace);
-    }, [selectedTrace]);
+    const hasSelection = !!selectedTrace;
 
     return (
         <div className={`h-full flex flex-col ${className}`}>
@@ -67,7 +62,7 @@ export const TraceViewer: React.FC<TraceViewerProps> = ({
             <div className="flex-1 flex overflow-hidden">
                 {/* Trace list */}
                 <div className={`
-                    ${showDetail ? 'hidden lg:block lg:w-80' : 'flex-1'}
+                    ${hasSelection ? 'hidden lg:block lg:w-80' : 'flex-1'}
                     border-r border-slate-700/50 overflow-y-auto
                 `}>
                     <div className="p-3">
@@ -85,16 +80,13 @@ export const TraceViewer: React.FC<TraceViewerProps> = ({
                 {/* Trace detail */}
                 {selectedTrace && (
                     <div className={`
-                        ${!showDetail ? 'lg:hidden' : ''}
+                        ${!hasSelection ? 'lg:hidden' : ''}
                         flex-1 overflow-y-auto
                     `}>
                         <div className="p-3">
                             <TraceDetail
                                 trace={selectedTrace}
-                                onBack={() => {
-                                    setShowDetail(false);
-                                    onClearSelection();
-                                }}
+                                onBack={onClearSelection}
                             />
 
                             {/* Operations */}

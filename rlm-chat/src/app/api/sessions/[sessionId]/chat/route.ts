@@ -336,9 +336,6 @@ async function handleStreamingChat(
     });
 
     // Execute the run in the background (don't await - return immediately)
-    let totalOps = 0;
-    const totalSubcalls = 0;
-    let entriesCreated: string[] = [];
 
     // Start async execution (this runs while the response is returned)
     executeRunInBackground(
