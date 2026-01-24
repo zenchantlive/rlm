@@ -12,7 +12,7 @@ import type { BudgetProgress, OperationState } from '@/lib/api/frontend-types';
 import type { RunTrace } from '@/lib/api/types';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { Badge, StatusDot } from '../ui/Badge';
+import { StatusDot } from '../ui/Badge';
 import { BudgetDisplay } from './BudgetDisplay';
 import { OperationFeed } from './OperationFeed';
 

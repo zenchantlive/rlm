@@ -78,12 +78,13 @@ describe("Event Helper Functions", () => {
                 { count: 5, chars: 1000, cached: true },
                 150
             );
+            const data = event.data as { operation: string; resultMeta: { count?: number; chars?: number; cached?: boolean }; duration: number };
             expect(event.type).toBe("operation_completed");
-            expect(event.data.operation).toBe("search_terms");
-            expect(event.data.resultMeta.count).toBe(5);
-            expect(event.data.resultMeta.chars).toBe(1000);
-            expect(event.data.resultMeta.cached).toBe(true);
-            expect(event.data.duration).toBe(150);
+            expect(data.operation).toBe("search_terms");
+            expect(data.resultMeta.count).toBe(5);
+            expect(data.resultMeta.chars).toBe(1000);
+            expect(data.resultMeta.cached).toBe(true);
+            expect(data.duration).toBe(150);
         });
 
         it("handles partial metadata", () => {
@@ -92,8 +93,9 @@ describe("Event Helper Functions", () => {
                 { count: 10 },
                 50
             );
-            expect(event.data.resultMeta.count).toBe(10);
-            expect(event.data.resultMeta.cached).toBeUndefined();
+            const data = event.data as { resultMeta: { count?: number; cached?: boolean } };
+            expect(data.resultMeta.count).toBe(10);
+            expect(data.resultMeta.cached).toBeUndefined();
         });
     });
 
@@ -140,7 +142,7 @@ describe("createSSEStream", () => {
         let cleanupCalled = false;
 
         const stream = createSSEStream(
-            (send) => {
+            () => {
                 return {
                     cleanup: () => {
                         cleanupCalled = true;
@@ -242,10 +244,11 @@ describe("createProgressEmitter", () => {
         );
 
         expect(receivedEvents).toHaveLength(1);
-        expect(receivedEvents[0].data.resultMeta.count).toBe(5);
-        expect(receivedEvents[0].data.resultMeta.cached).toBe(true);
-        expect(receivedEvents[0].data.resultMeta.chars).toBe(1000);
+        const data = receivedEvents[0].data as { resultMeta: { count: number; cached: boolean; chars: number; rawText?: string } };
+        expect(data.resultMeta.count).toBe(5);
+        expect(data.resultMeta.cached).toBe(true);
+        expect(data.resultMeta.chars).toBe(1000);
         // rawText should NOT be in the event
-        expect(receivedEvents[0].data.resultMeta.rawText).toBeUndefined();
+        expect(data.resultMeta.rawText).toBeUndefined();
     });
 });

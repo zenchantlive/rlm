@@ -41,7 +41,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
         });
     };
 
-    const handleBatchProcess = async (files: Array<{ file: File, path: string }>) => {
+    const handleBatchProcess = useCallback(async (files: Array<{ file: File, path: string }>) => {
         if (files.length === 0) {
             setState({ status: 'error', progress: 0, error: 'No valid text/code files found' });
             return;
@@ -66,8 +66,8 @@ export const FileUpload: React.FC<FileUploadProps> = ({
             try {
                 const text = await readFile(file);
                 uploadPayload.push({ source: path, text });
-            } catch (err) {
-                console.warn(`Failed to read ${path}`, err);
+            } catch (readErr) {
+                console.warn(`Failed to read ${path}`, readErr);
             }
         }
 
@@ -93,10 +93,10 @@ export const FileUpload: React.FC<FileUploadProps> = ({
                 setState({ status: 'idle', progress: 0 });
             }, 3000);
 
-        } catch (err) {
+        } catch {
             setState({ status: 'error', progress: 0, error: 'Batch upload failed' });
         }
-    };
+    }, [onBatchUpload]);
 
     const handleDragEnter = useCallback((e: React.DragEvent) => {
         e.preventDefault();
@@ -165,7 +165,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
         if (fileInputRef.current) {
             fileInputRef.current.value = '';
         }
-    }, [isUploading, handleBatchProcess]);
+    }, [handleBatchProcess]);
 
     const handleClick = () => {
         fileInputRef.current?.click();

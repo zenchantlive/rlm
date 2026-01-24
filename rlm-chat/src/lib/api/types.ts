@@ -6,7 +6,7 @@
  * coupling between API and engine layers.
  */
 
-import type { RunTrace, ContextStats, Session } from '../db/context-store';
+import type { RunTrace } from '../db/context-store';
 
 export type { RunTrace };
 

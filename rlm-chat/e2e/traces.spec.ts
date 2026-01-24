@@ -7,13 +7,13 @@
  * - Status badges
  */
 
-import { test, expect } from './fixtures/test-fixtures';
+import { test, expect, waitForSessionInitialized } from './fixtures/test-fixtures';
 
 test.describe('Traces Tab', () => {
   test.beforeEach(async ({ page }) => {
     // Navigate to the app and wait for session initialization
     await page.goto('/');
-    await page.waitForSessionInitialized();
+    await waitForSessionInitialized(page);
     
     // Switch to Traces tab
     await page.locator('button:has-text("Traces")').click();
@@ -153,9 +153,6 @@ test.describe('Traces Tab', () => {
     const refreshButton = page.locator('button:has-text("Refresh")');
     await expect(refreshButton).toBeVisible();
     
-    // Get trace count before refresh
-    const traceCountBefore = await page.locator('[class*="trace-item"]').count();
-    
     // Click refresh
     await refreshButton.click();
     
@@ -171,7 +168,7 @@ test.describe('Traces Tab', () => {
 test.describe('Traces Tab - Trace Detail View', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    await page.waitForSessionInitialized();
+    await waitForSessionInitialized(page);
     
     // Send a message to create a trace
     await page.locator('button:has-text("Chat")').click();

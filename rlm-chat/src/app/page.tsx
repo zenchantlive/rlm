@@ -20,7 +20,6 @@ export default function Home() {
     stats,
     createSession,
     refreshStats,
-    uploadContext,
     uploadContextBatch,
     compactContext,
   } = useSession();

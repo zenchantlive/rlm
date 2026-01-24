@@ -12,7 +12,7 @@ if (!API_KEY) {
 
 async function testOpenRouter() {
     console.log('Testing OpenRouter API...');
-    console.log('API key prefix:', API_KEY.substring(0, 15) + '...');
+    console.log('API key prefix:', API_KEY!.substring(0, 15) + '...');
 
     // Most minimal request possible
     const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {

@@ -28,7 +28,6 @@ interface TraceViewerProps {
 }
 
 export const TraceViewer: React.FC<TraceViewerProps> = ({
-    sessionId,
     traces,
     selectedTrace,
     isLoading,

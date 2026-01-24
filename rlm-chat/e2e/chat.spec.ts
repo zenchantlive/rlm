@@ -8,13 +8,13 @@
  * - Chat reset
  */
 
-import { test, expect } from './fixtures/test-fixtures';
+import { test, expect, waitForSessionInitialized } from './fixtures/test-fixtures';
 
 test.describe('Chat Tab', () => {
   test.beforeEach(async ({ page }) => {
     // Navigate to the app and wait for session initialization
     await page.goto('/');
-    await page.waitForSessionInitialized();
+    await waitForSessionInitialized(page);
   });
 
   test('should initialize session automatically on page load', async ({ page }) => {
@@ -36,15 +36,14 @@ test.describe('Chat Tab', () => {
     await expect(statusBadge.first()).toBeVisible();
     
     // Verify message input
-    const textarea = page.locator('textarea');
-    await expect(textarea).toBeVisible();
+    await expect(page.locator('textarea')).toBeVisible();
     
     // Verify send button
     const sendButton = page.locator('button:has-text("Send")');
     await expect(sendButton).toBeVisible();
     
     // Verify placeholder text
-    await expect(textarea).toHaveAttribute('placeholder', /Type your message/);
+    await expect(page.locator('textarea')).toHaveAttribute('placeholder', /Type your message/);
   });
 
   test('should allow typing and sending a message', async ({ page }) => {
@@ -156,7 +155,6 @@ test.describe('Chat Tab', () => {
     await page.locator('button:has-text("Send")').click();
     
     // Verify input is disabled (textarea has disabled attribute or processing indicator)
-    const textarea = page.locator('textarea');
     
     // Check if textarea is still enabled (it should be for new messages)
     // The Send button should show processing state
@@ -191,7 +189,7 @@ test.describe('Chat Tab', () => {
 test.describe('Chat Tab - Session Management', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    await page.waitForSessionInitialized();
+    await waitForSessionInitialized(page);
   });
 
   test('should display session ID in header', async ({ page }) => {
@@ -206,8 +204,7 @@ test.describe('Chat Tab - Session Management', () => {
 
   test('should handle empty message submission gracefully', async ({ page }) => {
     // Try to send empty message
-    const textarea = page.locator('textarea');
-    await textarea.fill('');
+    await page.locator('textarea').fill('');
     
     const sendButton = page.locator('button:has-text("Send")');
     

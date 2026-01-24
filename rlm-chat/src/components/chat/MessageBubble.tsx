@@ -49,11 +49,6 @@ const formatTime = (date: Date): string => {
     });
 };
 
-const truncateContent = (content: string, maxLength: number = 500): string => {
-    if (content.length <= maxLength) return content;
-    return content.slice(0, maxLength) + '...';
-};
-
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
     message,
     onCopy,
@@ -147,13 +142,11 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 
 interface MessageGroupProps {
     messages: Message[];
-    role: Message['role'];
     onCopy?: (content: string) => void;
 }
 
 export const MessageGroup: React.FC<MessageGroupProps> = ({
     messages,
-    role,
     onCopy,
 }) => {
     return (

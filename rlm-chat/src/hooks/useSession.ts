@@ -9,7 +9,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { getApiClient } from '@/lib/api/client';
-import type { SessionResponse, ContextStatsResponse } from '@/lib/api/types';
 import type { SessionState, ContextState } from '@/lib/api/frontend-types';
 
 interface UseSessionReturn {

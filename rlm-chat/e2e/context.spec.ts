@@ -7,13 +7,13 @@
  * - Stats refresh
  */
 
-import { test, expect } from './fixtures/test-fixtures';
+import { test, expect, waitForSessionInitialized } from './fixtures/test-fixtures';
 
 test.describe('Context Tab', () => {
   test.beforeEach(async ({ page }) => {
     // Navigate to the app and wait for session initialization
     await page.goto('/');
-    await page.waitForSessionInitialized();
+    await waitForSessionInitialized(page);
     
     // Switch to Context tab
     await page.locator('button:has-text("Context")').click();
@@ -79,8 +79,8 @@ test.describe('Context Tab', () => {
     await expect(page.locator('text=Context Compaction')).toBeVisible();
     await expect(page.locator('text=Optimize context storage')).toBeVisible();
     
-    // Verify description text is present
-    await expect(page.locator(/Compaction generates summaries/)).toBeVisible();
+    // Verify summary is created (search for summary text)
+    await expect(page.locator('text=Compaction generates summaries')).toBeVisible();
     
     // Verify compaction buttons
     await expect(page.locator('button:has-text("Auto Compact")')).toBeVisible();
@@ -138,10 +138,10 @@ test.describe('Context Tab', () => {
   });
 });
 
-test.describe('Context Tab - File Upload Edge Cases', () => {
+test.describe('Context Tab - Statistics', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    await page.waitForSessionInitialized();
+    await waitForSessionInitialized(page);
     await page.locator('button:has-text("Context")').click();
   });
 
@@ -174,10 +174,10 @@ test.describe('Context Tab - File Upload Edge Cases', () => {
   });
 });
 
-test.describe('Context Tab - Stats Display', () => {
+test.describe('Context Tab - Error Handling', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    await page.waitForSessionInitialized();
+    await waitForSessionInitialized(page);
     await page.locator('button:has-text("Context")').click();
   });
 

@@ -9,7 +9,7 @@
 import React from 'react';
 import type { ContextStatsResponse } from '@/lib/api/types';
 import { Card, CardHeader, Grid } from '../ui/Card';
-import { TechLabel, Badge } from '../ui/Badge';
+import { Badge } from '../ui/Badge';
 
 interface ContextStatsProps {
     stats: ContextStatsResponse | null;
@@ -21,12 +21,6 @@ const formatNumber = (num: number): string => {
     if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
     if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
     return num.toString();
-};
-
-const formatBytes = (bytes: number): string => {
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 };
 
 const EntryTypeBadge: React.FC<{ type: string; count: number }> = ({ type, count }) => {
@@ -124,7 +118,7 @@ export const ContextStats: React.FC<ContextStatsProps> = ({
                         Entry Types
                     </div>
                     {Object.entries(stats.countsByType)
-                        .filter(([_, count]) => count > 0)
+                        .filter(([, count]) => count > 0)
                         .sort((a, b) => b[1] - a[1])
                         .map(([type, count]) => (
                             <EntryTypeBadge key={type} type={type} count={count} />

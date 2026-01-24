@@ -20,7 +20,6 @@ import type {
     UploadContextRequest,
     CompactContextRequest,
     ListEntriesQuery,
-    ListTracesQuery,
 } from './types';
 import { ApiError, ErrorCodes } from './errors';
 

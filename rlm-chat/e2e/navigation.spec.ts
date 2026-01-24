@@ -3,13 +3,13 @@
  * Tests for tab switching and developer mode functionality
  */
 
-import { test, expect } from './fixtures/test-fixtures';
+import { test, expect, waitForSessionInitialized } from './fixtures/test-fixtures';
 
-test.describe('Tab Navigation', () => {
+test.describe('Navigation', () => {
   test.beforeEach(async ({ page }) => {
     // Navigate to the app and wait for session initialization
     await page.goto('/');
-    await page.waitForSessionInitialized();
+    await waitForSessionInitialized(page);
   });
 
   test('should switch between Chat, Context, and Traces tabs', async ({ page }) => {
@@ -203,10 +203,10 @@ test.describe('Tab Navigation', () => {
   });
 });
 
-test.describe('Tab Navigation - Responsive Behavior', () => {
+test.describe('Navigation - Persistent Selection', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    await page.waitForSessionInitialized();
+    await waitForSessionInitialized(page);
   });
 
   test('should show mobile status bar when screen is small', async ({ page }) => {

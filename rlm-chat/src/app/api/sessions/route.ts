@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionManager } from "@/lib/engine/session-manager";
 import { validateUUID } from "@/lib/api/validation";
-import { createApiError, mapToApiError, ErrorCodes } from "@/lib/api/errors";
+import { mapToApiError } from "@/lib/api/errors";
 import { ApiResponse, SessionResponse, SessionListResponse } from "@/lib/api/types";
 
 // ============================================================================

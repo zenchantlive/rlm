@@ -9,7 +9,6 @@
 
 import React from 'react';
 import type { BudgetProgress } from '@/lib/api/frontend-types';
-import { TechLabel } from '../ui/Badge';
 
 interface BudgetDisplayProps {
     budget: BudgetProgress | null;
@@ -27,9 +26,8 @@ const ProgressBar: React.FC<{
     used: number;
     max: number;
     percentage: number;
-    color: 'green' | 'yellow' | 'red';
     formatValue: (val: number) => string;
-}> = ({ label, used, max, percentage, color, formatValue }) => {
+}> = ({ label, used, max, percentage, formatValue }) => {
     const colors = {
         green: 'bg-emerald-500',
         yellow: 'bg-amber-500',
@@ -108,7 +106,6 @@ export const BudgetDisplay: React.FC<BudgetDisplayProps> = ({
                 used={budget.iterations.used}
                 max={budget.iterations.max}
                 percentage={budget.iterations.percentage}
-                color={getStatusColor(budget.iterations.percentage)}
                 formatValue={(v) => v.toString()}
             />
 
@@ -117,7 +114,6 @@ export const BudgetDisplay: React.FC<BudgetDisplayProps> = ({
                 used={budget.subcalls.used}
                 max={budget.subcalls.max}
                 percentage={budget.subcalls.percentage}
-                color={getStatusColor(budget.subcalls.percentage)}
                 formatValue={(v) => v.toString()}
             />
 
@@ -126,18 +122,11 @@ export const BudgetDisplay: React.FC<BudgetDisplayProps> = ({
                 used={budget.runtime.usedMs}
                 max={budget.runtime.maxMs}
                 percentage={budget.runtime.percentage}
-                color={getStatusColor(budget.runtime.percentage)}
                 formatValue={formatDuration}
             />
         </div>
     );
 };
-
-function getStatusColor(percentage: number): 'green' | 'yellow' | 'red' {
-    if (percentage >= 90) return 'red';
-    if (percentage >= 70) return 'yellow';
-    return 'green';
-}
 
 // ============================================================================
 // Compact Budget Summary

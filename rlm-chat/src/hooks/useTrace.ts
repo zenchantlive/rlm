@@ -28,7 +28,6 @@ export function useTrace(sessionId: string | null): UseTraceReturn {
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [hasMore, setHasMore] = useState(true);
-    const [offset, setOffset] = useState(0);
 
     const LIMIT = 20;
 
@@ -42,7 +41,6 @@ export function useTrace(sessionId: string | null): UseTraceReturn {
             setIsLoading(true);
             setError(null);
 
-            const currentOffset = resetOffset ? 0 : offset;
             const response = await apiClient.listTraces(sessionId, LIMIT);
 
             if (response.success && response.data) {
@@ -50,10 +48,8 @@ export function useTrace(sessionId: string | null): UseTraceReturn {
 
                 if (resetOffset) {
                     setTraces(newTraces);
-                    setOffset(LIMIT);
                 } else {
                     setTraces(prev => [...prev, ...newTraces]);
-                    setOffset(prev => prev + LIMIT);
                 }
 
                 setHasMore(newTraces.length >= LIMIT);
@@ -65,7 +61,7 @@ export function useTrace(sessionId: string | null): UseTraceReturn {
         } finally {
             setIsLoading(false);
         }
-    }, [sessionId, offset, apiClient]);
+    }, [sessionId, apiClient]);
 
     // Select a trace and fetch details
     const selectTrace = useCallback(async (runId: string) => {

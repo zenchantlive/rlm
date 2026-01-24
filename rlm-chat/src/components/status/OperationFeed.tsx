@@ -10,7 +10,6 @@
 import React, { useEffect, useRef } from 'react';
 import type { OperationState } from '@/lib/api/frontend-types';
 import { Badge } from '../ui/Badge';
-import { Card } from '../ui/Card';
 
 interface OperationFeedProps {
     operations: OperationState[];
@@ -152,7 +151,7 @@ export const CompactOperationFeed: React.FC<CompactOperationFeedProps> = ({
     return (
         <div className={`flex items-center gap-1 flex-wrap ${className}`}>
             <span className="text-xs text-slate-500 uppercase tracking-wide">Ops:</span>
-            {recentOps.map((op, idx) => (
+            {recentOps.map((op) => (
                 <span
                     key={op.id}
                     className={`
