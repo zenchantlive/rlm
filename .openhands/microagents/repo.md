@@ -39,8 +39,8 @@ The application is built with Next.js. To set up and run:
 ## Development Notes
 
 - The project uses SQLite for persistent storage
-- Context entries are append-only and include types: doc_chunk, turn_user, turn_assistant, summary, index_v1, system_meta
+- Context entries are append-only and include types: `doc_chunk`, `turn_user`, `turn_assistant`, `summary`, `index_v1`, `system_meta`
 - The root agent operates through REPL tool calls rather than receiving full context
 - Sub-agents process specific context chunks with bounded outputs
-- Automatic compaction triggers when context exceeds thresholds (2M chars, 500 entries, or 50 turns)
+- Automatic compaction triggers when context exceeds thresholds (2 million characters, 500 entries, or 50 turns)
 - Indexing creates snapshots every 10 turns for efficient search
