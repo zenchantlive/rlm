@@ -1,7 +1,7 @@
 {
-  "name": "rlm-chat",
+  "name": "turtlez",
   "version": "0.1.0",
-  "private": true,
+  "description": "NPM-based Recursive Language Model (RLM) for agentic coding with infinite context.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
