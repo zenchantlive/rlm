@@ -1,6 +1,8 @@
 import { writeFile, readFile, readdir, stat, mkdir } from 'fs/promises';
 import { join, relative } from 'path';
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
+import { getContextStore } from '@/lib/db/context-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -140,50 +142,178 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
 
+
+
   try {
 
-    const { path, content } = await request.json();
+
+
+    const { path, content, sessionId } = await request.json();
+
+
 
     if (!path || content === undefined) {
 
+
+
       return NextResponse.json({ error: 'Missing fields' }, { status: 400 });
+
+
 
     }
 
+
+
     
+
+
 
     const root = SANDBOX_ROOT;
 
+
+
     const fullPath = join(root, path);
+
+
 
     
 
+
+
     // Security check
+
+
 
     if (!fullPath.startsWith(root)) {
 
+
+
       return NextResponse.json({ error: 'Invalid path' }, { status: 403 });
 
+
+
     }
+
+
+
+
 
 
 
     // Ensure directory exists for the file
 
+
+
     const dir = join(fullPath, '..');
+
+
 
     await mkdir(dir, { recursive: true });
 
 
 
+
+
+
+
     await writeFile(fullPath, content, 'utf-8');
+
+
+
+
+
+
+
+    // Sync to RLM Context Store if session provided
+
+
+
+    if (sessionId) {
+
+
+
+      const contextStore = getContextStore();
+
+
+
+      await contextStore.addEntry({
+
+
+
+        sessionId,
+
+
+
+        type: 'doc_chunk',
+
+
+
+        source: 'user_edit',
+
+
+
+        text: content,
+
+
+
+        meta: {
+
+
+
+          path,
+
+
+
+          source: 'user_edit',
+
+
+
+          charLen: content.length,
+
+
+
+          tokenEst: Math.ceil(content.length / 4),
+
+
+
+          hash: crypto.createHash('sha256').update(content).digest('hex').slice(0, 16)
+
+
+
+        }
+
+
+
+      });
+
+
+
+    }
+
+
+
+
+
+
 
     return NextResponse.json({ success: true, writtenTo: fullPath });
 
+
+
   } catch (error) {
+
+
 
     return NextResponse.json({ error: String(error) }, { status: 500 });
 
+
+
   }
 
+
+
 }
+
+
+
+

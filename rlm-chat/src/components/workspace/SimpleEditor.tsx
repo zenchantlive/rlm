@@ -5,7 +5,7 @@ import Editor from '@monaco-editor/react';
 import { useFile } from '@/hooks/useFile';
 import { Loader2, Save } from 'lucide-react';
 
-export function SimpleEditor({ initialPath }: { initialPath: string }) {
+export function SimpleEditor({ initialPath, sessionId }: { initialPath: string; sessionId?: string | null }) {
   const { loadFile, saveFile, isSaving, isLoading } = useFile();
   const [content, setContent] = useState('');
   const [isDirty, setIsDirty] = useState(false);
@@ -31,7 +31,7 @@ export function SimpleEditor({ initialPath }: { initialPath: string }) {
   const handleSave = async () => {
     if (error) return; // Prevent saving in error state
     try {
-      await saveFile(initialPath, content);
+      await saveFile(initialPath, content, sessionId);
       setIsDirty(false);
     } catch (err) {
       console.error('Save failed:', err);

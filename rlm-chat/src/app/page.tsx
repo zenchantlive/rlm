@@ -302,7 +302,7 @@ export default function Home() {
                 </div>
                 <div className="flex-1 border-r border-slate-700/50 bg-[#0A0A0A]">
                   {selectedFile ? (
-                    <SimpleEditor initialPath={selectedFile} />
+                    <SimpleEditor initialPath={selectedFile} sessionId={session.sessionId} />
                   ) : (
                     <div className="flex items-center justify-center h-full text-neutral-500 font-mono text-sm">
                       Select a file to edit

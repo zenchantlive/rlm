@@ -18,13 +18,13 @@ export function useFile() {
     }
   }, []);
 
-  const saveFile = useCallback(async (path: string, content: string) => {
+  const saveFile = useCallback(async (path: string, content: string, sessionId?: string | null) => {
     setIsSaving(true);
     try {
       const res = await fetch('/api/files', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, content }),
+        body: JSON.stringify({ path, content, sessionId }),
       });
       
       if (!res.ok) {

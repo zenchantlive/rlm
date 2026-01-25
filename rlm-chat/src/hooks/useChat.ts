@@ -253,6 +253,8 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     const loadHistory = useCallback(async () => {
         if (!sessionId) return;
 
+        console.log('[useChat] Loading history for session:', sessionId);
+
         try {
             const response = await apiClient.getContextEntries(sessionId, {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any

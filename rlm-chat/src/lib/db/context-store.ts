@@ -343,8 +343,15 @@ export class ContextStore {
         const params: (string | number)[] = [sessionId];
 
         if (type) {
-            sql += ' AND type = ?';
-            params.push(type);
+            if (type.includes(',')) {
+                const types = type.split(',').map(t => t.trim());
+                const placeholders = types.map(() => '?').join(',');
+                sql += ` AND type IN (${placeholders})`;
+                params.push(...types);
+            } else {
+                sql += ' AND type = ?';
+                params.push(type);
+            }
         }
 
         sql += ` ORDER BY created_at ${newest_first ? 'DESC' : 'ASC'}`;

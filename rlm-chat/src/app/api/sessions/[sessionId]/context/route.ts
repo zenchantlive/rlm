@@ -75,6 +75,7 @@ export async function GET(
                     type: e.type,
                     turnId: e.turnId,
                     source: e.source,
+                    text: e.text, // Required for chat history
                     charLen: e.meta.charLen,
                 })),
                 total: contextStore.getStats(sessionId).entryCount,
