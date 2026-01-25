@@ -1,0 +1,41 @@
+import { useState } from 'react';
+
+export function useFile() {
+  const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const loadFile = async (path: string) => {
+    setIsLoading(true);
+    try {
+      const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`);
+      if (!res.ok) {
+        throw new Error('Failed to load file');
+      }
+      const data = await res.json();
+      return data.content as string;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const saveFile = async (path: string, content: string) => {
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/files', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, content }),
+      });
+      
+      if (!res.ok) {
+        throw new Error('Failed to save file');
+      }
+      
+      return true;
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return { loadFile, saveFile, isSaving, isLoading };
+}
