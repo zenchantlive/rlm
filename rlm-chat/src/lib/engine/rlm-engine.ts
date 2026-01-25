@@ -32,7 +32,166 @@ const DEFAULT_BUDGET: RunBudget = {
     startTime: 0
 };
 
-// ... (keep DEFAULT_CONFIG as is) ...
+// Default engine configuration
+const DEFAULT_CONFIG: RLMEngineConfig = {
+    rootModel: 'google/gemini-3-flash-preview',
+    subModel: 'google/gemini-3-flash-preview',
+    temperature: 0.7,
+    defaultBudget: DEFAULT_BUDGET
+};
+
+/**
+ * RLMEngine orchestrates the Recursive Language Model conversation loop.
+ * It manages the root agent, tool execution, and context growth.
+ */
+export class RLMEngine {
+    private contextStore: ContextStore;
+    private llmClient: LLMClient;
+    private indexingService: IndexingService;
+    private config: RLMEngineConfig;
+
+    constructor(config?: Partial<RLMEngineConfig>) {
+        // Merge with defaults
+        this.config = { ...DEFAULT_CONFIG, ...config };
+
+        // Get shared ContextStore instance
+        this.contextStore = getContextStore();
+
+        // Create LLM client
+        this.llmClient = new OpenRouterClient();
+
+        // Initialize indexing service
+        this.indexingService = new IndexingService(this.contextStore);
+    }
+
+    /**
+     * Initialize a new run with fresh budget and state.
+     */
+    initializeRun(sessionId: string, query: string): RLMRun {
+        const runId = crypto.randomUUID();
+        const now = Date.now();
+
+        return {
+            runId,
+            sessionId,
+            query,
+            operations: [],
+            budget: {
+                ...this.config.defaultBudget,
+                startTime: now
+            },
+            modelConfig: {
+                rootModel: this.config.rootModel,
+                subModel: this.config.subModel,
+                temperature: this.config.temperature
+            },
+            status: 'running',
+            startTime: now
+        };
+    }
+
+    /**
+     * Execute a complete RLM run.
+     */
+    async executeRun(
+        sessionId: string,
+        query: string,
+        options?: {
+            cancellationToken?: CancellationToken;
+            onProgress?: RunProgressCallback;
+        }
+    ): Promise<RLMRunResult> {
+        const run = this.initializeRun(sessionId, query);
+        const cancellationToken = options?.cancellationToken ?? new CancellationToken(
+            this.config.defaultBudget.maxRuntimeMs
+        );
+        const onProgress = options?.onProgress;
+
+        // Create budget tracker
+        const budget = new Budget(run.budget);
+
+        // Create tool runtime
+        const toolRuntime = new ToolRuntime(
+            this.contextStore,
+            this.llmClient,
+            budget,
+            { model: this.config.subModel, temperature: 0.5 }
+        );
+
+        // Emit run started event
+        onProgress?.({
+            type: 'run_started',
+            data: { runId: run.runId, query }
+        });
+
+        try {
+            // Check for immediate cancellation
+            if (cancellationToken.isCancelled) {
+                run.status = 'canceled';
+            } else {
+                // Main execution loop
+                await this.runLoop(run, toolRuntime, budget, cancellationToken, onProgress);
+            }
+        } catch (error) {
+            if (error instanceof CancellationError) {
+                run.status = 'canceled';
+            } else {
+                run.status = 'error';
+                run.error = error instanceof Error ? error.message : 'Unknown error';
+                console.error('RLM run error:', error);
+            }
+        } finally {
+            // Cleanup cancellation token
+            cancellationToken.cleanup();
+        }
+
+        // Commit context entries if run completed successfully
+        let entriesCreated: string[] = [];
+        let indexSnapshotCreated = false;
+        let compactionTriggered = false;
+
+        if (run.status === 'complete' && run.finalAnswer) {
+            // Note: Context commit should ideally be a single transaction
+            // We'll wrap these in a transaction in commitRunToContext
+            const commitResult = await this.commitRunToContext(
+                sessionId,
+                query,
+                run.finalAnswer,
+                run.runId
+            );
+            entriesCreated = commitResult.entriesCreated;
+            indexSnapshotCreated = commitResult.indexSnapshotCreated;
+            compactionTriggered = commitResult.compactionTriggered;
+        }
+
+        // Emit run finished event
+        onProgress?.({
+            type: 'run_finished',
+            data: {
+                runId: run.runId,
+                status: run.status,
+                totalTime: Date.now() - run.startTime
+            }
+        });
+
+        // Store run trace
+        this.contextStore.createRunTrace({
+            sessionId,
+            query,
+            status: run.status,
+            budget: budget.getConfig(),
+            operations: run.operations as RLMOperation[],
+            modelConfig: run.modelConfig,
+            finalAnswer: run.finalAnswer
+        });
+
+        return {
+            run,
+            entriesCreated,
+            indexSnapshotCreated,
+            compactionTriggered
+        };
+    }
 
     /**
      * Main RLM loop: call LLM → execute tools → check for FINAL → repeat.
@@ -84,7 +243,6 @@ const DEFAULT_BUDGET: RunBudget = {
                 temperature: run.modelConfig.temperature,
                 maxTokens: 4096 // Allow full-length responses
             });
-            // ... (rest of the loop remains the same) ...
 
             // DEBUG: Log LLM response (avoid logging actual content to prevent exposure)
             console.log('[RLMEngine] LLM response:', {
