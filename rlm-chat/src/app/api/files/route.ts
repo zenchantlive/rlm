@@ -3,7 +3,7 @@ import { join, relative } from 'path';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getContextStore } from '@/lib/db/context-store';
-import { resolveSandboxPath, getSandboxRoot, getProjectRoot } from '@/lib/utils/sandbox-fs';
+import { resolveSandboxPath, getSandboxRoot } from '@/lib/utils/sandbox-fs';
 import { findLatestPlan } from '@/lib/utils/workspace-utils';
 
 export const dynamic = 'force-dynamic';

@@ -1,5 +1,4 @@
-// src/lib/engine/rlm-engine.ts
-
+import path from 'path';
 import crypto from 'crypto';
 import { getContextStore, ContextStore, RunBudget, ContextEntry } from '../db/context-store';
 import { OpenRouterClient } from '../llm/openrouter-client';
@@ -328,15 +327,32 @@ export class RLMEngine {
                     // GATING LOGIC: If a spec or plan was written, PAUSE the loop.
                     if (toolCall.function.name === 'write_file') {
                         const args = JSON.parse(toolCall.function.arguments);
-                        let path = args.path || '';
+                        const rawPath = args.path || '';
                         
-                        // Normalize path for gating check (remove leading ./ or workspace/ prefixes)
-                        path = path.replace(/^(\.\/|workspace\/)/, '');
+                        // Robust path normalization
+                        // 1. Standardize slashes
+                        let p = rawPath.replace(/\\/g, '/');
+                        // 2. Normalize traversal
+                        p = path.normalize(p).replace(/\\/g, '/');
+                        
+                        // 3. Recursively strip prefixes
+                        let normalizedPath = p;
+                        let changed = true;
+                        while (normalizedPath && changed) {
+                            const original = normalizedPath;
+                            normalizedPath = normalizedPath
+                                .replace(/^\.\//, '')
+                                .replace(/^\//, '')
+                                .replace(/^workspace\//i, '');
+                            changed = normalizedPath !== original;
+                        }
+                        
+                        const lowerPath = normalizedPath.toLowerCase();
 
-                        if (path.startsWith('specs/') || path.startsWith('plans/')) {
-                            console.log(`[RLMEngine] Gating active: detected write to ${path}. Pausing for approval.`);
+                        if (lowerPath.startsWith('specs/') || lowerPath.startsWith('plans/')) {
+                            console.log(`[RLMEngine] Gating active: detected write to ${normalizedPath}. Pausing for approval.`);
                             run.status = 'awaiting_approval';
-                            run.finalAnswer = `I have generated the ${path.startsWith('specs/') ? 'specification' : 'implementation plan'}. Please review it in the workspace and click **Approve & Execute** to proceed.`;
+                            run.finalAnswer = `I have generated the ${lowerPath.startsWith('specs/') ? 'specification' : 'implementation plan'}. Please review it in the workspace and click **Approve & Execute** to proceed.`;
                             return; // Hard exit from runLoop
                         }
                     }

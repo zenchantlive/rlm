@@ -453,6 +453,7 @@ async function executeRunInBackground(
         broadcastToSubscribers(sessionId, "complete", {
             runId: result.run.runId,
             status: result.run.status,
+            runStatus: result.run.status, // Explicitly provide for frontend mapping
             finalAnswer: result.run.finalAnswer || null,
             entriesCreated: result.entriesCreated,
             indexSnapshotCreated: result.indexSnapshotCreated,

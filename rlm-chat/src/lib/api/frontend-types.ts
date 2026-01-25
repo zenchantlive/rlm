@@ -25,6 +25,7 @@ export interface Message {
     content: string;
     timestamp: Date;
     status: MessageStatus;
+    runStatus?: 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded' | 'awaiting_approval';
     preview?: string;
     toolCalls?: Array<{
         id: string;
@@ -226,7 +227,7 @@ export interface SSEHandlers {
     onOperationStarted?: (data: { operation: string; params: Record<string, unknown> }) => void;
     onOperationCompleted?: (data: { operation: string; resultMeta: Record<string, unknown>; duration: number; result?: unknown }) => void;
     onFinalAnswer?: (data: { answer?: string; answerLength: number }) => void;
-    onComplete?: (data: { runId: string; status: string; finalAnswer: string | null; entriesCreated: string[]; indexSnapshotCreated: boolean; compactionTriggered: boolean }) => void;
+    onComplete?: (data: { runId: string; status: string; runStatus?: string; finalAnswer: string | null; entriesCreated: string[]; indexSnapshotCreated: boolean; compactionTriggered: boolean }) => void;
     onRunFinished?: (data: { status: RunTrace['status']; totalTime: number; totalOps: number; totalSubcalls: number; entriesCreated: number }) => void;
     onError?: (data: { code: string; message: string }) => void;
     onBudgetWarning?: (data: { percentUsed: number; limitType: string; remaining: number }) => void;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getContextStore, Project } from "@/lib/db/context-store";
 import { ApiResponse } from "@/lib/api/types";
+import { createApiError, ErrorCodes } from "@/lib/api/errors";
 
 // ============================================================================
 // GET /api/projects - List all projects
@@ -18,7 +19,7 @@ export async function GET(): Promise<NextResponse<ApiResponse<Project[]>>> {
     } catch (error) {
         console.error("[GET /api/projects]", error);
         return NextResponse.json(
-            { success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to list projects' } },
+            { success: false, error: createApiError(ErrorCodes.INTERNAL_ERROR, 'Failed to list projects') },
             { status: 500 }
         );
     }
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ApiRespon
 
         if (!name || !rootPath) {
             return NextResponse.json(
-                { success: false, error: { code: 'VALIDATION_ERROR', message: 'Name and rootPath are required' } },
+                { success: false, error: createApiError(ErrorCodes.VALIDATION_ERROR, 'Name and rootPath are required') },
                 { status: 400 }
             );
         }
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ApiRespon
     } catch (error) {
         console.error("[POST /api/projects]", error);
         return NextResponse.json(
-            { success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to create project' } },
+            { success: false, error: createApiError(ErrorCodes.INTERNAL_ERROR, 'Failed to create project') },
             { status: 500 }
         );
     }

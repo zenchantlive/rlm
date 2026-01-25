@@ -158,18 +158,24 @@ export function useChat(options: UseChatOptions): UseChatReturn {
             }
         },
 
-        onComplete: (data: { runId: string; status: string; finalAnswer: string | null; entriesCreated: string[] }) => {
-            // Fallback: set the final answer content if not already set
-            if (data.finalAnswer && currentRunId) {
-                setMessages(prev =>
-                    prev.map(msg =>
-                        msg.id === currentRunId && !msg.content
-                            ? { ...msg, content: data.finalAnswer! }
-                            : msg
-                    )
-                );
-            }
-        },
+                onComplete: (data: { runId: string; status: string; runStatus?: string; finalAnswer: string | null; entriesCreated: string[]; indexSnapshotCreated: boolean; compactionTriggered: boolean }) => {
+                    setMessages(prev => {
+                        const last = prev[prev.length - 1];
+                        if (last && last.role === 'assistant') {
+                            const updated = [...prev];
+                            updated[updated.length - 1] = {
+                                ...last,
+                                status: 'complete',
+                                runStatus: data.runStatus as 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded' | 'awaiting_approval', // Map structured status
+                                content: data.finalAnswer || last.content,
+                            };
+                            return updated;
+                        }
+                        return prev;
+                    });
+                    setIsProcessing(false);
+                },
+
 
         onRunFinished: (data: { status: RunTrace['status']; totalTime: number; totalOps: number; totalSubcalls: number; entriesCreated: number }) => {
             setIsProcessing(false);

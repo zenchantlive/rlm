@@ -83,8 +83,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     } else if (messages.length > 0) {
         const lastMessage = messages[messages.length - 1];
         if (lastMessage.role === 'assistant') {
-            // Check for explicit status in message metadata/status
-            if (lastMessage.content.includes('awaiting_approval') || (lastMessage as any).runStatus === 'awaiting_approval') {
+            // Check for explicit status in message metadata - NO STRING MATCHING
+            if (lastMessage.runStatus === 'awaiting_approval') {
                 currentStatus = 'awaiting_approval';
             } else {
                 currentStatus = lastMessage.status === 'error' ? 'error' : 'complete';

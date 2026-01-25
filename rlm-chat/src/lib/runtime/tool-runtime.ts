@@ -187,8 +187,9 @@ export class ToolRuntime {
             try {
                 const files = await readdir(fullPath);
                 return { files };
-            } catch (err: any) {
-                if (err.code === 'ENOENT') {
+            } catch (err: unknown) {
+                const error = err as NodeJS.ErrnoException;
+                if (error.code === 'ENOENT') {
                     return { files: [] }; // Return empty list for non-existent directories
                 }
                 throw err;
