@@ -1,0 +1,3 @@
+- [ ] Step 1: Initialize Project
+- [ ] Step 2: Build Layout
+- [x] Step 3: Setup Context Store

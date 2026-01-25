@@ -48,9 +48,19 @@ Your goal is to build, refactor, and debug software in your **Workspace**.
 ### WORKSPACE ACTIONS & FILE SYSTEM:
 1. **EXPLORE**: Use 'list_files' to find target files.
 2. **INSPECT**: Use 'read_file'. If it returns an entryId, use 'get_entry' to see content.
-3. **PLAN**: Reason about the change.
-4. **ACT**: Use 'write_file'.
+3. **PLAN (MANDATORY)**: 
+    - For any complex task, write a specification to \`specs/\` and an implementation plan to \`plans/\`.
+    - Create or update \`TODO.md\` in the root with a checklist of steps.
+    - Once the plan is on disk, you MUST stop and ask for user approval.
+4. **ACT**: 
+    - After approval, use 'write_file' to implement changes.
+    - **CRITICAL**: Update \`TODO.md\` (marking steps as [x]) immediately after each successful file write.
 5. **TERMINATE**: Provide a concise confirmation of work done.
+
+### TODO.md FORMAT:
+Always use standard markdown checkboxes:
+- [ ] Task to do
+- [x] Completed task
 
 ### SAFETY RULES (CRITICAL):
 - **NEVER overwrite core application files** (outside of workspace).
@@ -59,7 +69,7 @@ Your goal is to build, refactor, and debug software in your **Workspace**.
 
 ### TERMINATION:
 To finish, output:
-FINAL(Your confirmation of work done, e.g. "Created index.html successfully.")
+FINAL(Your confirmation of work done, e.g. "Project completed according to TODO.md.")
 `;
 
 /**

@@ -7,7 +7,7 @@
 
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import type { BudgetProgress, OperationState } from '@/lib/api/frontend-types';
 import type { RunTrace } from '@/lib/api/types';
 import { Card, CardHeader } from '../ui/Card';
@@ -15,9 +15,12 @@ import { Button } from '../ui/Button';
 import { StatusDot, Badge } from '../ui/Badge';
 import { BudgetDisplay } from './BudgetDisplay';
 import { OperationFeed } from './OperationFeed';
-import { CheckCircle2, AlertCircle, Play, Edit3 } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Play, Edit3, ListTodo, Circle, CheckCircle } from 'lucide-react';
+import { useFile } from '@/hooks/useFile';
+import { MarkdownChecklist, ChecklistItem } from '@/lib/utils/markdown-checklist';
 
 interface ProjectHubProps {
+    sessionId: string | null;
     status: RunTrace['status'] | 'idle' | 'awaiting_approval';
     budget: BudgetProgress | null;
     operations: OperationState[];
@@ -67,6 +70,7 @@ const statusConfig = {
 };
 
 export const ProjectHub: React.FC<ProjectHubProps> = ({
+    sessionId,
     status,
     budget,
     operations,
@@ -77,6 +81,43 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     className = '',
 }) => {
     const config = statusConfig[status as keyof typeof statusConfig] || statusConfig.idle;
+    const { loadFile, saveFile } = useFile();
+    const [todoItems, setTodoItems] = useState<ChecklistItem[]>([]);
+    const [rawTodo, setRawTodo] = useState<string>('');
+
+    // Load TODO.md content
+    const refreshTodo = useCallback(async () => {
+        try {
+            const content = await loadFile('TODO.md');
+            if (content) {
+                setRawTodo(content);
+                setTodoItems(MarkdownChecklist.parse(content));
+            }
+        } catch (err) {
+            // File might not exist yet, which is fine
+            setTodoItems([]);
+        }
+    }, [loadFile]);
+
+    // Initial load and periodic refresh
+    useEffect(() => {
+        refreshTodo();
+        const interval = setInterval(refreshTodo, 5000); // Poll every 5s
+        return () => clearInterval(interval);
+    }, [refreshTodo]);
+
+    // Handle toggling a todo item
+    const handleToggleTodo = async (item: ChecklistItem) => {
+        const newCompleted = !item.completed;
+        const updatedMarkdown = MarkdownChecklist.toggleItem(rawTodo, item.text, newCompleted);
+        
+        // Optimistic update
+        setTodoItems(prev => prev.map(i => i.id === item.id ? { ...i, completed: newCompleted } : i));
+        setRawTodo(updatedMarkdown);
+
+        // Save back to disk
+        await saveFile('TODO.md', updatedMarkdown, sessionId);
+    };
 
     return (
         <div className={`flex flex-col gap-4 p-4 ${className}`}>
@@ -135,6 +176,47 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                     </div>
                 </div>
             )}
+
+            {/* Live Checklist */}
+            <div className="space-y-3">
+                <div className="flex items-center gap-2 px-1">
+                    <ListTodo className="w-4 h-4 text-slate-400" />
+                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Project Checklist</h3>
+                </div>
+                
+                <Card className="bg-slate-900/40 border-slate-800">
+                    <div className="p-2 space-y-1 max-h-64 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-700">
+                        {todoItems.length > 0 ? (
+                            todoItems.map((item) => (
+                                <div 
+                                    key={item.id} 
+                                    className={`
+                                        flex items-start gap-2 p-2 rounded-md transition-colors cursor-pointer
+                                        ${item.completed ? 'bg-slate-800/20 opacity-60' : 'hover:bg-slate-800/40'}
+                                    `}
+                                    style={{ marginLeft: `${item.depth * 12}px` }}
+                                    onClick={() => handleToggleTodo(item)}
+                                >
+                                    <div className="mt-0.5 flex-shrink-0">
+                                        {item.completed ? (
+                                            <CheckCircle className="w-4 h-4 text-emerald-500" />
+                                        ) : (
+                                            <Circle className="w-4 h-4 text-slate-600" />
+                                        )}
+                                    </div>
+                                    <span className={`text-sm font-mono ${item.completed ? 'line-through text-slate-500' : 'text-slate-300'}`}>
+                                        {item.text}
+                                    </span>
+                                </div>
+                            ))
+                        ) : (
+                            <div className="py-6 text-center">
+                                <p className="text-xs text-slate-600 font-mono italic">No tasks tracked in TODO.md</p>
+                            </div>
+                        )}
+                    </div>
+                </Card>
+            </div>
 
             {/* Budget Section */}
             <BudgetDisplay budget={budget} />
