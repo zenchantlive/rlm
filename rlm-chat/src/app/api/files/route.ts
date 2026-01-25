@@ -3,7 +3,8 @@ import { join, relative } from 'path';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getContextStore } from '@/lib/db/context-store';
-import { resolveSandboxPath, getSandboxRoot } from '@/lib/utils/sandbox-fs';
+import { resolveSandboxPath, getSandboxRoot, getProjectRoot } from '@/lib/utils/sandbox-fs';
+import { findLatestPlan } from '@/lib/utils/workspace-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,8 +35,18 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const path = searchParams.get('path');
   const action = searchParams.get('action');
+  const rootPath = searchParams.get('rootPath') || '.';
   
   const root = getSandboxRoot();
+
+  if (action === 'latest-plan') {
+    try {
+      const latestPath = await findLatestPlan('placeholder', rootPath);
+      return NextResponse.json({ path: latestPath });
+    } catch (error) {
+      return NextResponse.json({ error: String(error) }, { status: 500 });
+    }
+  }
 
   if (action === 'list') {
     try {
@@ -89,7 +100,7 @@ export async function POST(request: Request) {
       
       if (session) {
         // Store a DIFF summary instead of full content to prevent DB bloat
-        const diffSummary = `USER EDITED FILE: ${path}\n` +
+        const diffSummary = `USER EDITED FILE: ${path}\n` + 
                             `- Change: ${content.length - oldContent.length > 0 ? '+' : ''}${content.length - oldContent.length} chars`;
 
         await contextStore.addEntry({
@@ -114,7 +125,3 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 });
   }
 }
-
-
-
-

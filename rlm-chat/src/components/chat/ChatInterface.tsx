@@ -8,7 +8,7 @@
 'use client';
 
 import React, { useCallback } from 'react';
-import type { Message, BudgetProgress, OperationState } from '@/lib/api/frontend-types';
+import type { Message, BudgetProgress, OperationState, TabType } from '@/lib/api/frontend-types';
 import type { RunTrace } from '@/lib/api/types';
 import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
@@ -29,6 +29,10 @@ interface ChatInterfaceProps {
     onResetChat: () => void;
     onApprovePlan?: () => void;
     onEditPlan?: () => void;
+    activeTab: TabType;
+    onTabChange: (tab: TabType) => void;
+    onFileSelect: (path: string | null) => void;
+    projectRootPath?: string;
     className?: string;
 }
 
@@ -55,6 +59,10 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     onResetChat,
     onApprovePlan,
     onEditPlan,
+    activeTab,
+    onTabChange,
+    onFileSelect,
+    projectRootPath,
     className = '',
 }) => {
     const handleSend = useCallback(async (query: string) => {
@@ -75,7 +83,12 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     } else if (messages.length > 0) {
         const lastMessage = messages[messages.length - 1];
         if (lastMessage.role === 'assistant') {
-            currentStatus = lastMessage.status === 'error' ? 'error' : 'complete';
+            // Check for explicit status in message metadata/status
+            if (lastMessage.content.includes('awaiting_approval') || (lastMessage as any).runStatus === 'awaiting_approval') {
+                currentStatus = 'awaiting_approval';
+            } else {
+                currentStatus = lastMessage.status === 'error' ? 'error' : 'complete';
+            }
         }
     }
 
@@ -148,6 +161,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 <div className="block w-80 border-l border-slate-700/50 overflow-y-auto">
                     <ProjectHub
                         sessionId={sessionId}
+                        projectRootPath={projectRootPath}
                         status={currentStatus}
                         budget={budget}
                         operations={operations}
@@ -155,6 +169,10 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                         onCancel={isProcessing ? handleCancel : undefined}
                         onApprovePlan={onApprovePlan}
                         onEditPlan={onEditPlan}
+                        activeTab={activeTab}
+                        onTabChange={onTabChange}
+                        onFileSelect={onFileSelect}
+                        onSendMessage={onSendMessage}
                     />
                 </div>
             </div>

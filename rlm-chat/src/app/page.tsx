@@ -13,9 +13,7 @@ import { useTrace } from '@/hooks/useTrace';
 import { SimpleEditor } from '@/components/workspace/SimpleEditor';
 import { FileTree } from '@/components/workspace/FileTree';
 import { PreviewPanel } from '@/components/workspace/PreviewPanel';
-import type { OperationState } from '@/lib/api/frontend-types';
-
-type TabType = 'chat' | 'context' | 'traces' | 'workspace';
+import type { OperationState, TabType } from '@/lib/api/frontend-types';
 
 export default function Home() {
   // Session management
@@ -321,6 +319,10 @@ export default function Home() {
                 onResetChat={resetChat}
                 onApprovePlan={handleApprovePlan}
                 onEditPlan={handleEditPlan}
+                activeTab={activeTab}
+                onTabChange={setActiveTab}
+                onFileSelect={setSelectedFile}
+                projectRootPath={projects.currentProject?.rootPath}
               />
             )}
 

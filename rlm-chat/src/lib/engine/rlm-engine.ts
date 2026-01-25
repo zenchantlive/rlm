@@ -328,7 +328,11 @@ export class RLMEngine {
                     // GATING LOGIC: If a spec or plan was written, PAUSE the loop.
                     if (toolCall.function.name === 'write_file') {
                         const args = JSON.parse(toolCall.function.arguments);
-                        const path = args.path || '';
+                        let path = args.path || '';
+                        
+                        // Normalize path for gating check (remove leading ./ or workspace/ prefixes)
+                        path = path.replace(/^(\.\/|workspace\/)/, '');
+
                         if (path.startsWith('specs/') || path.startsWith('plans/')) {
                             console.log(`[RLMEngine] Gating active: detected write to ${path}. Pausing for approval.`);
                             run.status = 'awaiting_approval';

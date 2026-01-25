@@ -162,6 +162,8 @@ export interface TraceFilter {
 // UI State
 // ============================================================================
 
+export type TabType = 'chat' | 'context' | 'traces' | 'workspace';
+
 export interface TabState {
     activeTab: 'chat' | 'context' | 'traces';
     setActiveTab: (tab: 'chat' | 'context' | 'traces') => void;

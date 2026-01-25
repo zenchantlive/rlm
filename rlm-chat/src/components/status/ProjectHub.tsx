@@ -8,19 +8,20 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import type { BudgetProgress, OperationState } from '@/lib/api/frontend-types';
+import type { BudgetProgress, OperationState, TabType } from '@/lib/api/frontend-types';
 import type { RunTrace } from '@/lib/api/types';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { StatusDot } from '../ui/Badge';
 import { BudgetDisplay } from './BudgetDisplay';
 import { OperationFeed } from './OperationFeed';
-import { AlertCircle, Play, Edit3, ListTodo, Circle, CheckCircle } from 'lucide-react';
+import { AlertCircle, Play, Edit3, ListTodo, Circle, CheckCircle, Send } from 'lucide-react';
 import { useFile } from '@/hooks/useFile';
 import { MarkdownChecklist, ChecklistItem } from '@/lib/utils/markdown-checklist';
 
 interface ProjectHubProps {
     sessionId: string | null;
+    projectRootPath?: string;
     status: RunTrace['status'] | 'idle' | 'awaiting_approval';
     budget: BudgetProgress | null;
     operations: OperationState[];
@@ -28,6 +29,10 @@ interface ProjectHubProps {
     onCancel?: () => void;
     onApprovePlan?: () => void;
     onEditPlan?: () => void;
+    activeTab: TabType;
+    onTabChange: (tab: TabType) => void;
+    onFileSelect: (path: string | null) => void;
+    onSendMessage?: (query: string) => Promise<boolean>;
     className?: string;
 }
 
@@ -71,6 +76,7 @@ const statusConfig = {
 
 export const ProjectHub: React.FC<ProjectHubProps> = ({
     sessionId,
+    projectRootPath,
     status,
     budget,
     operations,
@@ -78,12 +84,17 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     onCancel,
     onApprovePlan,
     onEditPlan,
+    onTabChange,
+    onFileSelect,
+    onSendMessage,
     className = '',
 }) => {
     const config = statusConfig[status as keyof typeof statusConfig] || statusConfig.idle;
     const { loadFile, saveFile } = useFile();
     const [todoItems, setTodoItems] = useState<ChecklistItem[]>([]);
     const [rawTodo, setRawTodo] = useState<string>('');
+    const [feedback, setFeedback] = useState('');
+    const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
 
     // Load TODO.md content
     const refreshTodo = useCallback(async () => {
@@ -131,6 +142,40 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
 
         // Save back to disk
         await saveFile('TODO.md', updatedMarkdown, sessionId);
+    };
+
+    const handleEditClick = async () => {
+        onTabChange('workspace');
+        
+        // Auto-select latest plan/spec
+        if (sessionId && projectRootPath) {
+            try {
+                // Fetch the latest plan path from the server
+                const res = await fetch(`/api/files?action=latest-plan&rootPath=${encodeURIComponent(projectRootPath)}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.path) {
+                        onFileSelect(data.path);
+                    }
+                }
+            } catch (err) {
+                console.error('Failed to auto-select latest plan:', err);
+            }
+        }
+
+        if (onEditPlan) onEditPlan();
+    };
+
+    const handleSubmitFeedback = async () => {
+        if (!feedback.trim() || !onSendMessage) return;
+        
+        setIsSubmittingFeedback(true);
+        try {
+            await onSendMessage(`Please modify the plan based on this feedback: ${feedback}`);
+            setFeedback('');
+        } finally {
+            setIsSubmittingFeedback(false);
+        }
     };
 
     return (
@@ -182,11 +227,34 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                             variant="ghost" 
                             className="gap-2 text-slate-400 hover:text-white" 
                             size="sm"
-                            onClick={onEditPlan}
+                            onClick={handleEditClick}
                         >
                             <Edit3 className="w-3.5 h-3.5" />
                             Edit
                         </Button>
+                    </div>
+
+                    {/* Feedback Loop */}
+                    <div className="pt-2 border-t border-teal-500/30">
+                        <div className="flex gap-2">
+                            <input 
+                                type="text"
+                                value={feedback}
+                                onChange={(e) => setFeedback(e.target.value)}
+                                onKeyDown={(e) => e.key === 'Enter' && handleSubmitFeedback()}
+                                placeholder="Request changes..."
+                                className="flex-1 bg-slate-900/50 border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500 placeholder:text-slate-600"
+                            />
+                            <Button 
+                                variant="secondary" 
+                                size="sm" 
+                                className="px-2"
+                                onClick={handleSubmitFeedback}
+                                disabled={!feedback.trim() || isSubmittingFeedback}
+                            >
+                                <Send className="w-3 h-3" />
+                            </Button>
+                        </div>
                     </div>
                 </div>
             )}

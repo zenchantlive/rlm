@@ -3,33 +3,81 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Modern Blog</title>
+    <title>SaaSify - Grow Your Business Faster</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <header>
-        <h1>Modern Blog</h1>
-        <p style="color: var(--text-muted); margin-top: -10px;">Share your thoughts with the world</p>
+    <nav class="navbar">
+        <div class="container">
+            <div class="logo">SaaSify</div>
+            <ul class="nav-links">
+                <li><a href="#features">Features</a></li>
+                <li><a href="#pricing">Pricing</a></li>
+                <li><a href="#" class="btn-primary">Get Started</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <header class="hero">
+        <div class="container">
+            <h1>Build your next big idea <span class="text-gradient">faster than ever.</span></h1>
+            <p class="hero-subtitle">The all-in-one platform to manage your workflow, automate your tasks, and scale your business without the headache.</p>
+            <div class="hero-btns">
+                <a href="#" class="btn-primary btn-lg">Start Free Trial</a>
+                <a href="#" class="btn-secondary btn-lg">Watch Demo</a>
+            </div>
+        </div>
     </header>
     
     <main>
-        <section id="post-form">
-            <h2>Create a New Post</h2>
-            <form id="blog-form">
-                <input type="text" id="title" placeholder="What's the title?" required>
-                <textarea id="content" placeholder="Tell your story..." required></textarea>
-                <button type="submit">Publish Post</button>
-            </form>
+        <section id="features" class="features">
+            <div class="container">
+                <div class="section-header">
+                    <h2>Powerful Features</h2>
+                    <p>Everything you need to succeed in one place.</p>
+                </div>
+                <div class="feature-grid">
+                    <div class="feature-card">
+                        <div class="icon">⚡</div>
+                        <h3>Lightning Fast</h3>
+                        <p>Optimized for speed so your team can work without interruptions.</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="icon">🔒</div>
+                        <h3>Secure by Design</h3>
+                        <p>Enterprise-grade security to keep your data safe and compliant.</p>
+                    </div>
+                    <div class="feature-card">
+                        <div class="icon">📈</div>
+                        <h3>Deep Analytics</h3>
+                        <p>Gain insights with our comprehensive dashboard and reporting tools.</p>
+                    </div>
+                </div>
+            </div>
         </section>
 
-        <section id="posts-container">
-            <h2>Recent Posts</h2>
-            <div id="posts-list"></div>
+        <section id="cta" class="cta-section">
+            <div class="container">
+                <div class="cta-content">
+                    <h2>Ready to transform your workflow?</h2>
+                    <p>Join over 10,000+ teams who trust SaaSify.</p>
+                    <form id="waitlist-form" class="cta-form">
+                        <input type="email" id="email" placeholder="Enter your email" required>
+                        <button type="submit">Join Waitlist</button>
+                    </form>
+                </div>
+            </div>
         </section>
     </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2023 SaaSify Inc. All rights reserved.</p>
+        </div>
+    </footer>
 
     <script src="script.js"></script>
 </body>

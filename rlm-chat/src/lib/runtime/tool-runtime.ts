@@ -183,8 +183,16 @@ export class ToolRuntime {
     async list_files(sessionId: string, path: string = '.') {
         try {
             const fullPath = resolveSandboxPath(path, this.project.rootPath);
-            const files = await readdir(fullPath);
-            return { files };
+            // Check if directory exists first to avoid ENOENT errors
+            try {
+                const files = await readdir(fullPath);
+                return { files };
+            } catch (err: any) {
+                if (err.code === 'ENOENT') {
+                    return { files: [] }; // Return empty list for non-existent directories
+                }
+                throw err;
+            }
         } catch (error) {
             return { error: error instanceof Error ? error.message : 'Unknown error' };
         }
