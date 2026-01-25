@@ -22,7 +22,10 @@ export default function Home() {
   const {
     session,
     stats,
+    projects,
     createSession,
+    selectProject,
+    createProject,
     refreshStats,
     uploadContextBatch,
     compactContext,
@@ -62,14 +65,31 @@ export default function Home() {
   // Initialize session on mount
   useEffect(() => {
     const initSession = async () => {
-      if (!session.sessionId && !session.isLoading && !isInitializing) {
+      // 1. If we have no projects, create a default 'Workspace' project
+      if (!projects.isLoading && projects.projects.length === 0 && !isInitializing) {
         setIsInitializing(true);
-        await createSession();
+        console.log('[HOME] No projects found. Creating default...');
+        const newProj = await createProject('Default Project', 'workspace');
+        if (newProj) {
+          selectProject(newProj.projectId);
+          await createSession(newProj.projectId);
+        }
+        setIsInitializing(false);
+        return;
+      }
+
+      // 2. If we have projects but no session, create one for the first project
+      if (projects.projects.length > 0 && !session.sessionId && !session.isLoading && !isInitializing) {
+        setIsInitializing(true);
+        const firstProjId = projects.projects[0].projectId;
+        console.log('[HOME] Creating session for project:', firstProjId);
+        selectProject(firstProjId);
+        await createSession(firstProjId);
         setIsInitializing(false);
       }
     };
     initSession();
-  }, [session.sessionId, session.isLoading, createSession, isInitializing]);
+  }, [session.sessionId, session.isLoading, createSession, isInitializing, projects.isLoading, projects.projects, createProject, selectProject]);
 
   // Refresh traces when session changes
   useEffect(() => {
@@ -163,6 +183,33 @@ export default function Home() {
                 Recursive Language Model
               </p>
             </div>
+          </div>
+
+          {/* Project Switcher */}
+          <div className="h-8 w-px bg-slate-700 mx-2" />
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Project:</span>
+            <select 
+              className="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500"
+              value={projects.currentProject?.projectId || ''}
+              onChange={(e) => selectProject(e.target.value)}
+            >
+              {projects.projects.map(p => (
+                <option key={p.projectId} value={p.projectId}>{p.name}</option>
+              ))}
+            </select>
+            <button 
+              onClick={() => {
+                const name = prompt('Project Name?');
+                if (name) createProject(name, `workspace/${name.toLowerCase().replace(/\s+/g, '-')}`);
+              }}
+              className="p-1.5 hover:bg-slate-800 rounded text-slate-500 hover:text-teal-400 transition-colors"
+              title="New Project"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
           </div>
         </div>
 

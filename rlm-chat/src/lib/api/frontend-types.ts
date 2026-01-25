@@ -192,8 +192,23 @@ export interface ThemeState {
 // Session State
 // ============================================================================
 
+export interface Project {
+    projectId: string;
+    name: string;
+    rootPath: string;
+    createdAt: Date;
+}
+
+export interface ProjectState {
+    projects: Project[];
+    currentProject: Project | null;
+    isLoading: boolean;
+    error: string | null;
+}
+
 export interface SessionState {
     sessionId: string | null;
+    projectId: string | null;
     createdAt: Date | null;
     isInitialized: boolean;
     isLoading: boolean;

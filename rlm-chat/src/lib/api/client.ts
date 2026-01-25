@@ -165,15 +165,39 @@ export class ApiClient {
     }
 
     // ============================================================================
+    // Project Methods
+    // ============================================================================
+
+    /**
+     * List all projects.
+     */
+    async listProjects(): Promise<ApiResponse<Project[]>> {
+        return this.requestWithRetry<Project[]>('/api/projects', {
+            method: 'GET',
+        });
+    }
+
+    /**
+     * Create a new project.
+     */
+    async createProject(name: string, rootPath: string): Promise<ApiResponse<Project>> {
+        return this.requestWithRetry<Project>('/api/projects', {
+            method: 'POST',
+            body: { name, rootPath },
+        });
+    }
+
+    // ============================================================================
     // Session Methods
     // ============================================================================
 
     /**
      * Create a new session.
      */
-    async createSession(): Promise<ApiResponse<SessionResponse>> {
+    async createSession(projectId?: string): Promise<ApiResponse<SessionResponse>> {
         return this.requestWithRetry<SessionResponse>('/api/sessions', {
             method: 'POST',
+            body: { projectId },
         });
     }
 

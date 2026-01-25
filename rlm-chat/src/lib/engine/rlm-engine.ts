@@ -40,7 +40,7 @@ const DEFAULT_CONFIG: RLMEngineConfig = {
     defaultBudget: DEFAULT_BUDGET
 };
 
-/**
+    /**
  * RLMEngine orchestrates the Recursive Language Model conversation loop.
  * It manages the root agent, tool execution, and context growth.
  */
@@ -67,13 +67,14 @@ export class RLMEngine {
     /**
      * Initialize a new run with fresh budget and state.
      */
-    initializeRun(sessionId: string, query: string): RLMRun {
+    initializeRun(sessionId: string, projectId: string, query: string): RLMRun {
         const runId = crypto.randomUUID();
         const now = Date.now();
 
         return {
             runId,
             sessionId,
+            projectId,
             query,
             operations: [],
             budget: {
@@ -95,13 +96,21 @@ export class RLMEngine {
      */
     async executeRun(
         sessionId: string,
+        projectId: string,
         query: string,
         options?: {
             cancellationToken?: CancellationToken;
             onProgress?: RunProgressCallback;
         }
     ): Promise<RLMRunResult> {
-        const run = this.initializeRun(sessionId, query);
+        const run = this.initializeRun(sessionId, projectId, query);
+        
+        // Fetch project details for ToolRuntime
+        const project = this.contextStore.getProject(projectId);
+        if (!project) {
+            throw new Error(`Project not found: ${projectId}`);
+        }
+
         const cancellationToken = options?.cancellationToken ?? new CancellationToken(
             this.config.defaultBudget.maxRuntimeMs
         );
@@ -110,12 +119,13 @@ export class RLMEngine {
         // Create budget tracker
         const budget = new Budget(run.budget);
 
-        // Create tool runtime
+        // Create tool runtime with project scoping
         const toolRuntime = new ToolRuntime(
             this.contextStore,
             this.llmClient,
             budget,
-            { model: this.config.subModel, temperature: 0.5 }
+            { model: this.config.subModel, temperature: 0.5 },
+            { projectId: project.projectId, rootPath: project.rootPath }
         );
 
         // Emit run started event
@@ -155,6 +165,7 @@ export class RLMEngine {
             // We'll wrap these in a transaction in commitRunToContext
             const commitResult = await this.commitRunToContext(
                 sessionId,
+                projectId,
                 query,
                 run.finalAnswer,
                 run.runId
@@ -177,6 +188,7 @@ export class RLMEngine {
         // Store run trace
         this.contextStore.createRunTrace({
             sessionId,
+            projectId,
             query,
             status: run.status,
             budget: budget.getConfig(),
@@ -192,7 +204,6 @@ export class RLMEngine {
             compactionTriggered
         };
     }
-
     /**
      * Main RLM loop: call LLM → execute tools → check for FINAL → repeat.
      */
@@ -493,6 +504,7 @@ export class RLMEngine {
      */
     private async commitRunToContext(
         sessionId: string,
+        projectId: string,
         userQuery: string,
         assistantAnswer: string,
         runId: string
@@ -513,6 +525,7 @@ export class RLMEngine {
                 // Add user entry
                 const userEntry = this.contextStore.addEntrySync({
                     sessionId,
+                    projectId,
                     type: 'turn_user',
                     turnId: nextTurnId,
                     source: 'chat',
@@ -529,6 +542,7 @@ export class RLMEngine {
                 // Add assistant entry
                 const assistantEntry = this.contextStore.addEntrySync({
                     sessionId,
+                    projectId,
                     type: 'turn_assistant',
                     turnId: nextTurnId,
                     source: 'chat',

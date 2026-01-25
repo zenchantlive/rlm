@@ -25,15 +25,19 @@ export async function POST(request: NextRequest): Promise<NextResponse<ApiRespon
             sessionId = validateUUID(body.sessionId, "sessionId");
         }
 
+        // Validate projectId
+        const projectId = validateUUID(body.projectId, "projectId");
+
         // Create session
         const sessionManager = getSessionManager();
-        const session = sessionManager.createSession(sessionId);
+        const session = sessionManager.createSession(projectId, sessionId);
 
         return NextResponse.json(
             {
                 success: true,
                 data: {
                     sessionId: session.sessionId,
+                    projectId: session.projectId,
                     createdAt: session.createdAt,
                     activeContextVersion: session.activeContextVersion,
                 },

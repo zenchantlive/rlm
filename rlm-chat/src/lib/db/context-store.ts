@@ -15,21 +15,30 @@ export interface ContextMeta {
     [key: string]: string | number | string[] | boolean | undefined;
 }
 
+export interface Project {
+    projectId: string;
+    name: string;
+    rootPath: string;
+    createdAt: string;
+}
+
+export interface Session {
+    sessionId: string;
+    projectId: string;
+    createdAt: string;
+    activeContextVersion: number;
+}
+
 export interface ContextEntry {
     entryId: string;
     sessionId: string;
+    projectId: string;
     createdAt: string;
     type: 'doc_chunk' | 'turn_user' | 'turn_assistant' | 'summary' | 'index_v1' | 'system_meta' | 'file_diff';
     turnId?: number;
     source: string;
     text: string;
     meta: ContextMeta;
-}
-
-export interface Session {
-    sessionId: string;
-    createdAt: string;
-    activeContextVersion: number;
 }
 
 export interface RunBudget {
@@ -67,6 +76,7 @@ export interface ModelConfig {
 export interface RunTrace {
     runId: string;
     sessionId: string;
+    projectId: string;
     startedAt: string;
     endedAt?: string;
     query: string;
@@ -98,6 +108,7 @@ export interface ListEntriesOptions {
 interface ContextEntryRow {
     entry_id: string;
     session_id: string;
+    project_id: string;
     created_at: string;
     type: ContextEntry['type'];
     turn_id: number | null;
@@ -112,6 +123,7 @@ interface ContextEntryRow {
 interface RunTraceRow {
     run_id: string;
     session_id: string;
+    project_id: string;
     started_at: string;
     ended_at: string | null;
     query: string;
@@ -141,15 +153,48 @@ export class ContextStore {
             const migrationsDir = path.join(process.cwd(), 'src/lib/db/migrations');
             const migrationManager = new MigrationManager(dbPath, migrationsDir);
             migrationManager.migrate();
-            // Note: Don't close migrationManager - it shares the same DB connection
-            // and closing it would invalidate this.db
-
             // Enable foreign keys for cascading deletes
             this.db.pragma('foreign_keys = ON');
         } catch (error) {
             console.error('Migration failed:', error);
             throw error;
         }
+    }
+
+    // Project operations
+    createProject(name: string, rootPath: string): Project {
+        const projectId = crypto.randomUUID();
+        const createdAt = new Date().toISOString();
+        const stmt = this.db.prepare(`
+            INSERT INTO projects (project_id, name, root_path, created_at)
+            VALUES (?, ?, ?, ?)
+        `);
+        stmt.run(projectId, name, rootPath, createdAt);
+
+        return { projectId, name, rootPath, createdAt };
+    }
+
+    listProjects(): Project[] {
+        const stmt = this.db.prepare('SELECT * FROM projects ORDER BY created_at DESC');
+        const rows = stmt.all() as any[];
+        return rows.map(row => ({
+            projectId: row.project_id,
+            name: row.name,
+            rootPath: row.root_path,
+            createdAt: row.created_at
+        }));
+    }
+
+    getProject(projectId: string): Project | null {
+        const stmt = this.db.prepare('SELECT * FROM projects WHERE project_id = ?');
+        const row = stmt.get(projectId) as any;
+        if (!row) return null;
+        return {
+            projectId: row.project_id,
+            name: row.name,
+            rootPath: row.root_path,
+            createdAt: row.created_at
+        };
     }
 
     // Context entry operations
@@ -163,6 +208,10 @@ export class ContextStore {
             throw new Error(`Invalid entry type: ${entry.type}`);
         }
 
+        if (!entry.projectId) {
+            throw new Error('projectId is required for all entries');
+        }
+
         if ((entry.type === 'turn_user' || entry.type === 'turn_assistant') && entry.turnId === undefined) {
             throw new Error(`turnId is required for type: ${entry.type}`);
         }
@@ -172,7 +221,7 @@ export class ContextStore {
         }
     }
 
-    async chunkDocument(sessionId: string, text: string, source: string, chunkSize = 200000): Promise<string[]> {
+    async chunkDocument(sessionId: string, projectId: string, text: string, source: string, chunkSize = 200000): Promise<string[]> {
         const entryIds: string[] = [];
         const totalLen = text.length;
 
@@ -180,6 +229,7 @@ export class ContextStore {
             const chunk = text.substring(i, i + chunkSize);
             const entry = await this.addEntry({
                 sessionId,
+                projectId,
                 type: 'doc_chunk',
                 source,
                 text: chunk,
@@ -219,13 +269,14 @@ export class ContextStore {
         };
 
         const stmt = this.db.prepare(`
-            INSERT INTO context_entries (entry_id, session_id, created_at, type, turn_id, source, text, meta)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO context_entries (entry_id, session_id, project_id, created_at, type, turn_id, source, text, meta)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         stmt.run(
             entryId,
             entry.sessionId,
+            entry.projectId,
             createdAt,
             entry.type,
             entry.turnId ?? null,
@@ -261,13 +312,14 @@ export class ContextStore {
         };
 
         const stmt = this.db.prepare(`
-            INSERT INTO context_entries (entry_id, session_id, created_at, type, turn_id, source, text, meta)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO context_entries (entry_id, session_id, project_id, created_at, type, turn_id, source, text, meta)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         stmt.run(
             entryId,
             entry.sessionId,
+            entry.projectId,
             createdAt,
             entry.type,
             entry.turnId ?? null,
@@ -290,16 +342,17 @@ export class ContextStore {
     }
 
     // Session management
-    createSession(sessionId: string): Session {
+    createSession(sessionId: string, projectId: string): Session {
         const createdAt = new Date().toISOString();
         const stmt = this.db.prepare(`
-            INSERT INTO sessions (session_id, created_at, active_context_version)
-            VALUES (?, ?, 1)
+            INSERT INTO sessions (session_id, project_id, created_at, active_context_version)
+            VALUES (?, ?, ?, 1)
         `);
-        stmt.run(sessionId, createdAt);
+        stmt.run(sessionId, projectId, createdAt);
 
         return {
             sessionId,
+            projectId,
             createdAt,
             activeContextVersion: 1
         };
@@ -315,11 +368,12 @@ export class ContextStore {
 
     getSession(sessionId: string): Session | null {
         const stmt = this.db.prepare('SELECT * FROM sessions WHERE session_id = ?');
-        const row = stmt.get(sessionId) as { session_id: string; created_at: string; active_context_version: number } | undefined;
+        const row = stmt.get(sessionId) as any;
         if (!row) return null;
 
         return {
             sessionId: row.session_id,
+            projectId: row.project_id,
             createdAt: row.created_at,
             activeContextVersion: row.active_context_version
         };
@@ -475,13 +529,14 @@ export class ContextStore {
         const startedAt = new Date().toISOString();
 
         const stmt = this.db.prepare(`
-            INSERT INTO run_traces (run_id, session_id, started_at, query, status, budget, operations, model_config, final_answer, ended_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO run_traces (run_id, session_id, project_id, started_at, query, status, budget, operations, model_config, final_answer, ended_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         stmt.run(
             runId,
             run.sessionId,
+            run.projectId,
             startedAt,
             run.query,
             run.status,
@@ -554,13 +609,21 @@ export class ContextStore {
     /**
      * List all sessions in the database.
      */
-    listSessions(): Session[] {
-        const stmt = this.db.prepare('SELECT session_id, created_at, active_context_version FROM sessions ORDER BY created_at DESC');
-        const rows = stmt.all() as Array<Record<string, unknown>>;
+    listSessions(projectId?: string): Session[] {
+        let sql = 'SELECT * FROM sessions';
+        const params: string[] = [];
+        if (projectId) {
+            sql += ' WHERE project_id = ?';
+            params.push(projectId);
+        }
+        sql += ' ORDER BY created_at DESC';
+        const stmt = this.db.prepare(sql);
+        const rows = stmt.all(...params) as any[];
         return rows.map(row => ({
-            sessionId: row.session_id as string,
-            createdAt: row.created_at as string,
-            activeContextVersion: row.active_context_version as number
+            sessionId: row.session_id,
+            projectId: row.project_id,
+            createdAt: row.created_at,
+            activeContextVersion: row.active_context_version
         }));
     }
 
@@ -587,6 +650,7 @@ export class ContextStore {
         return {
             entryId: row.entry_id,
             sessionId: row.session_id,
+            projectId: row.project_id,
             createdAt: row.created_at,
             type: row.type,
             turnId: row.turn_id ?? undefined,
@@ -609,6 +673,7 @@ export class ContextStore {
         return {
             runId: row.run_id,
             sessionId: row.session_id,
+            projectId: row.project_id,
             startedAt: row.started_at,
             endedAt: row.ended_at ?? undefined,
             query: row.query,

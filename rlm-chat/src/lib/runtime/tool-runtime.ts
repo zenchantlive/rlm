@@ -16,7 +16,8 @@ export class ToolRuntime {
         private contextStore: ContextStore,
         private llmClient: LLMClient,
         private budget: Budget,
-        private subModelConfig: LLMConfig
+        private subModelConfig: LLMConfig,
+        private project: { projectId: string; rootPath: string }
     ) {
         this.searchService = new SearchService(contextStore);
         this.cache = new SubcallCache();
@@ -181,7 +182,7 @@ export class ToolRuntime {
 
     async list_files(sessionId: string, path: string = '.') {
         try {
-            const fullPath = resolveSandboxPath(path);
+            const fullPath = resolveSandboxPath(path, this.project.rootPath);
             const files = await readdir(fullPath);
             return { files };
         } catch (error) {
@@ -191,7 +192,7 @@ export class ToolRuntime {
 
     async read_file(sessionId: string, path: string) {
         try {
-            const fullPath = resolveSandboxPath(path);
+            const fullPath = resolveSandboxPath(path, this.project.rootPath);
             const content = await readFile(fullPath, 'utf-8');
             
             // Source of Truth is on disk. 
@@ -200,6 +201,7 @@ export class ToolRuntime {
             if (content.length > 4000) {
                 const entry = await this.contextStore.addEntry({
                     sessionId,
+                    projectId: this.project.projectId,
                     type: 'doc_chunk',
                     source: 'tool_runtime',
                     text: content,
@@ -228,7 +230,7 @@ export class ToolRuntime {
 
     async write_file(sessionId: string, path: string, content: string) {
         try {
-            const fullPath = resolveSandboxPath(path);
+            const fullPath = resolveSandboxPath(path, this.project.rootPath);
             
             // 1. Capture state BEFORE change for RLM Memory (Diffing)
             let oldContent = "";
@@ -264,6 +266,7 @@ export class ToolRuntime {
 
             await this.contextStore.addEntry({
                 sessionId,
+                projectId: this.project.projectId,
                 type: entryType,
                 source: 'tool_runtime',
                 text: diffContent,

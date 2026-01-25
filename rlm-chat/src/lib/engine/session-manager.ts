@@ -22,12 +22,13 @@ export class SessionManager {
     }
 
     /**
-     * Create a new session.
+     * Create a new session for a project.
+     * @param projectId The project ID to scope the session to
      * @param sessionId Optional session ID (generated if not provided)
      */
-    createSession(sessionId?: string): Session {
+    createSession(projectId: string, sessionId?: string): Session {
         const id = sessionId ?? crypto.randomUUID();
-        return this.contextStore.createSession(id);
+        return this.contextStore.createSession(id, projectId);
     }
 
     /**
@@ -89,10 +90,10 @@ export class SessionManager {
     }
 
     /**
-     * List all sessions.
+     * List all sessions, optionally filtered by project.
      */
-    listSessions(): Session[] {
-        return this.contextStore.listSessions();
+    listSessions(projectId?: string): Session[] {
+        return this.contextStore.listSessions(projectId);
     }
 
     /**
