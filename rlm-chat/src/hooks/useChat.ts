@@ -80,20 +80,35 @@ export function useChat(options: UseChatOptions): UseChatReturn {
             setMessages(prev => [...prev, userMessage, assistantMessage]);
         },
 
-        onOperationStarted: (data: { operation: string; paramCount: number }) => {
+        onOperationStarted: (data: { operation: string; params: Record<string, unknown> }) => {
+            const opId = `op-${Date.now()}-${Math.random().toString(36).slice(2)}`;
             const op: OperationState = {
-                id: `op-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                id: opId,
                 type: data.operation,
                 status: 'started',
-                params: {},
+                params: data.params || {},
                 timestamp: new Date(),
             };
 
             operationsRef.current.set(op.id, op);
             setOperations(prev => [...prev, op]);
+
+            // Add to current assistant message
+            if (currentRunId) {
+                setMessages(prev => prev.map(msg => {
+                    if (msg.id === currentRunId) {
+                        const toolCalls = msg.toolCalls || [];
+                        return {
+                            ...msg,
+                            toolCalls: [...toolCalls, { id: opId, name: data.operation, args: data.params || {} }]
+                        };
+                    }
+                    return msg;
+                }));
+            }
         },
 
-        onOperationCompleted: (data: { operation: string; resultMeta: { count?: number; chars?: number; cached?: boolean }; duration: number }) => {
+        onOperationCompleted: (data: { operation: string; resultMeta: { count?: number; chars?: number; cached?: boolean }; duration: number; result?: unknown }) => {
             // Find and update the operation
             const ops = Array.from(operationsRef.current.values());
             const matchingOp = ops.find(op => op.type === data.operation && op.status === 'started');
@@ -114,6 +129,19 @@ export function useChat(options: UseChatOptions): UseChatReturn {
                 setOperations(prev =>
                     prev.map(op => op.id === matchingOp.id ? updatedOp : op)
                 );
+
+                // Update assistant message tool result
+                if (currentRunId) {
+                    setMessages(prev => prev.map(msg => {
+                        if (msg.id === currentRunId) {
+                            const toolCalls = msg.toolCalls?.map(tc => 
+                                tc.id === matchingOp.id ? { ...tc, result: data.result } : tc
+                            );
+                            return { ...msg, toolCalls };
+                        }
+                        return msg;
+                    }));
+                }
             }
         },
 

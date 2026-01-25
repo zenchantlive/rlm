@@ -26,6 +26,12 @@ export interface Message {
     timestamp: Date;
     status: MessageStatus;
     preview?: string;
+    toolCalls?: Array<{
+        id: string;
+        name: string;
+        args: Record<string, unknown>;
+        result?: unknown;
+    }>;
 }
 
 // ============================================================================
@@ -198,8 +204,8 @@ export interface SessionState {
 
 export interface SSEHandlers {
     onRunStarted?: (data: { runId: string; queryPreview: string }) => void;
-    onOperationStarted?: (data: { operation: string; paramCount: number }) => void;
-    onOperationCompleted?: (data: { operation: string; resultMeta: Record<string, unknown>; duration: number }) => void;
+    onOperationStarted?: (data: { operation: string; params: Record<string, unknown> }) => void;
+    onOperationCompleted?: (data: { operation: string; resultMeta: Record<string, unknown>; duration: number; result?: unknown }) => void;
     onFinalAnswer?: (data: { answer?: string; answerLength: number }) => void;
     onComplete?: (data: { runId: string; status: string; finalAnswer: string | null; entriesCreated: string[]; indexSnapshotCreated: boolean; compactionTriggered: boolean }) => void;
     onRunFinished?: (data: { status: RunTrace['status']; totalTime: number; totalOps: number; totalSubcalls: number; entriesCreated: number }) => void;

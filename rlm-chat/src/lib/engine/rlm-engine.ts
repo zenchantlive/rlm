@@ -437,6 +437,12 @@ export class RLMEngine {
                     args.length as number
                 );
 
+            case 'list_files':
+                return toolRuntime.list_files(
+                    sessionId,
+                    args.path as string | undefined
+                );
+
             default:
                 throw new Error(`Unknown tool: ${toolName}`);
         }

@@ -99,5 +99,15 @@ export const REPL_TOOLS: ToolDefinition[] = [
             },
             required: ['entryId', 'start', 'length']
         }
+    },
+    {
+        name: 'list_files',
+        description: 'List files in the current working directory or a specified subdirectory of the project.',
+        parameters: {
+            type: 'object',
+            properties: {
+                path: { type: 'string', description: 'Relative path to list (default: ".")' }
+            }
+        }
     }
 ];

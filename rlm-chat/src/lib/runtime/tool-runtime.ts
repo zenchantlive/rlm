@@ -1,3 +1,5 @@
+import { readdir } from 'fs/promises';
+import { join } from 'path';
 import { ContextStore } from '../db/context-store';
 import { SearchService } from '../search/search-service';
 import { LLMClient, LLMConfig } from '../llm/types';
@@ -176,5 +178,24 @@ export class ToolRuntime {
         if (!entry) return null;
 
         return entry.text.substring(start, start + length);
+    }
+
+    async list_files(sessionId: string, path: string = '.') {
+        try {
+            const root = process.cwd();
+            const fullPath = join(root, path);
+            
+            // Basic security check to prevent directory traversal
+            if (!fullPath.startsWith(root)) {
+                return { error: 'Access denied: Path must be within project root' };
+            }
+
+            const files = await readdir(fullPath);
+            console.log(`[RLM TOOL] list_files("${path}") → ${files.length} items`);
+            return { files };
+        } catch (error) {
+            console.error(`[RLM TOOL] list_files error:`, error);
+            return { error: error instanceof Error ? error.message : 'Unknown error' };
+        }
     }
 }

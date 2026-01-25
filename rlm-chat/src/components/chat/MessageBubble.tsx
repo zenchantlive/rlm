@@ -10,6 +10,7 @@
 import React, { useState } from 'react';
 import type { Message, MessageStatus } from '@/lib/api/frontend-types';
 import { Badge } from '../ui/Badge';
+import { FileListTool } from './tools/FileListTool';
 
 interface MessageBubbleProps {
     message: Message;
@@ -111,6 +112,22 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                         {message.content || (message.status === 'streaming' ? '⟳ Processing...' : '')}
                     </pre>
                 </div>
+
+                {/* Tool Invocations */}
+                {message.toolCalls && message.toolCalls.length > 0 && (
+                    <div className="mt-4 space-y-2">
+                        {message.toolCalls.map((toolCall) => {
+                            if (toolCall.name === 'list_files') {
+                                return <FileListTool key={toolCall.id} result={toolCall.result as { files?: string[]; error?: string }} />;
+                            }
+                            return (
+                                <div key={toolCall.id} className="text-[10px] font-mono text-slate-500 bg-slate-900/30 border border-slate-800 rounded px-2 py-1">
+                                    Tool Call: {toolCall.name}
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
 
                 {/* Footer actions */}
                 <div className="flex items-center gap-2 mt-2">
