@@ -145,7 +145,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 </div>
 
                 {/* Side panel - Project Hub */}
-                <div className="hidden md:block w-80 border-l border-slate-700/50 overflow-y-auto">
+                <div className="block w-80 border-l border-slate-700/50 overflow-y-auto">
                     <ProjectHub
                         status={currentStatus}
                         budget={budget}

@@ -288,9 +288,9 @@ export async function POST(
         const engine = getRLMEngine();
 
         if (enableStreaming) {
-            return handleStreamingChat(sessionId, query, engine, cancellationId, cancellationToken);
+            return handleStreamingChat(sessionId, session.projectId, query, engine, cancellationId, cancellationToken);
         } else {
-            return handleNonStreamingChat(sessionId, query, engine, cancellationId, cancellationToken);
+            return handleNonStreamingChat(sessionId, session.projectId, query, engine, cancellationId, cancellationToken);
         }
     } catch (error) {
         if (error instanceof Error && error.name === "ValidationError") {
@@ -316,6 +316,7 @@ export async function POST(
 
 async function handleStreamingChat(
     sessionId: string,
+    projectId: string,
     query: string,
     engine: RLMEngine,
     cancellationId: string,
@@ -340,6 +341,7 @@ async function handleStreamingChat(
     // Start async execution (this runs while the response is returned)
     executeRunInBackground(
         sessionId,
+        projectId,
         query,
         engine,
         cancellationId,
@@ -364,6 +366,7 @@ async function handleStreamingChat(
  */
 async function executeRunInBackground(
     sessionId: string,
+    projectId: string,
     query: string,
     engine: RLMEngine,
     cancellationId: string,
@@ -380,7 +383,7 @@ async function executeRunInBackground(
 
     try {
         // Execute the run with progress callback
-        const result = await engine.executeRun(sessionId, query, {
+        const result = await engine.executeRun(sessionId, projectId, query, {
             cancellationToken,
             onProgress: (event: RunProgressEvent) => {
                 // Convert engine events to SSE and broadcast to all subscribers
@@ -479,6 +482,7 @@ async function executeRunInBackground(
 
 async function handleNonStreamingChat(
     sessionId: string,
+    projectId: string,
     query: string,
     engine: RLMEngine,
     cancellationId: string,
@@ -486,7 +490,7 @@ async function handleNonStreamingChat(
 ): Promise<NextResponse<ApiResponse<ChatResponse>>> {
     const sessionManager = getSessionManager();
 
-    const result = await engine.executeRun(sessionId, query, { cancellationToken });
+    const result = await engine.executeRun(sessionId, projectId, query, { cancellationToken });
 
     // Cleanup cancellation token
     sessionManager.removeCancellationToken(cancellationId);

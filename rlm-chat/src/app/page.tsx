@@ -69,7 +69,7 @@ export default function Home() {
       if (!projects.isLoading && projects.projects.length === 0 && !isInitializing) {
         setIsInitializing(true);
         console.log('[HOME] No projects found. Creating default...');
-        const newProj = await createProject('Default Project', 'workspace');
+        const newProj = await createProject('Default Project', '.');
         if (newProj) {
           selectProject(newProj.projectId);
           await createSession(newProj.projectId);
@@ -201,7 +201,7 @@ export default function Home() {
             <button 
               onClick={() => {
                 const name = prompt('Project Name?');
-                if (name) createProject(name, `workspace/${name.toLowerCase().replace(/\s+/g, '-')}`);
+                if (name) createProject(name, name.toLowerCase().replace(/\s+/g, '-'));
               }}
               className="p-1.5 hover:bg-slate-800 rounded text-slate-500 hover:text-teal-400 transition-colors"
               title="New Project"

@@ -13,7 +13,11 @@ const WORKSPACE_ROOT = resolve(process.cwd(), 'workspace');
  * Returns the absolute path to a specific project root within the workspace.
  */
 export function getProjectRoot(projectPath: string = ''): string {
-    // Standardize to project root folder
+    // If the projectPath already starts with 'workspace', resolve from cwd
+    // to avoid workspace/workspace nesting.
+    if (projectPath.startsWith('workspace')) {
+        return resolve(process.cwd(), projectPath);
+    }
     return resolve(WORKSPACE_ROOT, projectPath);
 }
 

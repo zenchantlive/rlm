@@ -3,25 +3,27 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Simple JS Blog</title>
+    <title>Modern Blog</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <header>
-        <h1>My Simple Blog</h1>
+        <h1>Modern Blog</h1>
+        <p style="color: var(--text-muted); margin-top: -10px;">Share your thoughts with the world</p>
     </header>
     
     <main>
         <section id="post-form">
             <h2>Create a New Post</h2>
             <form id="blog-form">
-                <input type="text" id="title" placeholder="Post Title" required>
-                <textarea id="content" placeholder="Write your content here..." required></textarea>
+                <input type="text" id="title" placeholder="What's the title?" required>
+                <textarea id="content" placeholder="Tell your story..." required></textarea>
                 <button type="submit">Publish Post</button>
             </form>
         </section>
-
-        <hr>
 
         <section id="posts-container">
             <h2>Recent Posts</h2>
