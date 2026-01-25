@@ -3,97 +3,75 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RLM Engine | Recursive Intelligence</title>
+    <title>The Neural Edge | Exploring Artificial Intelligence</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <style>
-        :root { --bg: #050505; --accent: #00ff88; }
-        body { background: var(--bg); color: #e0e0e0; font-family: 'Inter', sans-serif; }
-        .mono { font-family: 'JetBrains Mono', monospace; }
-        .terminal-glow { box-shadow: 0 0 20px rgba(0, 255, 136, 0.1); border: 1px solid rgba(0, 255, 136, 0.2); }
-        .cursor { display: inline-block; width: 8px; height: 18px; background: var(--accent); animation: blink 1s infinite; vertical-align: middle; }
-        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
-        .node-line { border-left: 1px solid rgba(255,255,255,0.1); margin-left: 0.75rem; padding-left: 1.5rem; }
-        .gradient-text { background: linear-gradient(135deg, #00ff88 0%, #00bdff 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
+        .heading-font { font-family: 'Space Grotesk', sans-serif; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .gradient-text { background: linear-gradient(90deg, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .card:hover { transform: translateY(-5px); transition: all 0.3s ease; border-color: #38bdf8; }
     </style>
 </head>
-<body class="min-h-screen p-4 md:p-12">
-    <nav class="flex justify-between items-center mb-16">
-        <div class="mono text-xl font-bold tracking-tighter">
-            <span class="text-[#00ff88]">RLM</span>_CORE<span class="cursor ml-1"></span>
-        </div>
-        <div class="hidden md:flex gap-8 text-xs uppercase tracking-widest opacity-50 font-semibold">
-            <a href="#" class="hover:text-[#00ff88] transition-colors">Documentation</a>
-            <a href="#" class="hover:text-[#00ff88] transition-colors">Architecture</a>
-            <a href="#" class="hover:text-[#00ff88] transition-colors">Contact</a>
+<body class="min-h-screen">
+    <nav class="sticky top-0 z-50 glass px-6 py-4">
+        <div class="max-w-6xl mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold heading-font gradient-text">NEURAL EDGE</h1>
+            <div class="space-x-8 hidden md:flex font-medium">
+                <a href="#" class="hover:text-sky-400 transition">Articles</a>
+                <a href="#" class="hover:text-sky-400 transition">Research</a>
+                <a href="#" class="hover:text-sky-400 transition">Ethics</a>
+                <a href="#" class="bg-sky-600 px-4 py-2 rounded-lg hover:bg-sky-500 transition">Subscribe</a>
+            </div>
         </div>
     </nav>
 
-    <header class="max-w-4xl mb-24">
-        <h1 class="text-6xl md:text-8xl font-bold tracking-tight mb-8 leading-none">
-            Scale <span class="gradient-text">Context</span><br>Recursively.
-        </h1>
-        <p class="text-xl md:text-2xl text-gray-400 font-light max-w-2xl leading-relaxed">
-            The Recursive Language Model (RLM) engine solves the context window limitation by treating memory as a navigable, hierarchical file system.
-        </p>
+    <header class="max-w-6xl mx-auto px-6 py-20 text-center">
+        <h2 class="text-5xl md:text-7xl font-bold heading-font mb-6">The Future of <span class="gradient-text">Intelligence</span></h2>
+        <p class="text-slate-400 text-xl max-w-2xl mx-auto">Deep dives into Large Language Models, Neural Architecture, and the path to AGI.</p>
     </header>
 
-    <main class="grid md:grid-cols-2 gap-12">
-        <section class="space-y-8">
-            <div class="terminal-glow bg-black/40 p-6 rounded-lg">
-                <div class="flex gap-2 mb-4">
-                    <div class="w-3 h-3 rounded-full bg-red-500/50"></div>
-                    <div class="w-3 h-3 rounded-full bg-yellow-500/50"></div>
-                    <div class="w-3 h-3 rounded-full bg-green-500/50"></div>
+    <main class="max-w-6xl mx-auto px-6 pb-20">
+        <div class="grid md:grid-cols-2 gap-8">
+            <!-- Featured Post -->
+            <article class="glass rounded-2xl overflow-hidden card col-span-full md:flex">
+                <div class="md:w-1/2 h-64 md:h-auto bg-[url('https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&q=80&w=1000')] bg-cover bg-center"></div>
+                <div class="p-8 md:w-1/2">
+                    <span class="text-sky-400 font-semibold uppercase tracking-wider text-sm">Featured</span>
+                    <h3 class="text-3xl font-bold mt-2 mb-4 heading-font">The Transformer Revolution: Beyond Attention</h3>
+                    <p class="text-slate-400 mb-6">Exploring how the next generation of architectures might move beyond the standard attention mechanism to achieve true long-term reasoning.</p>
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm text-slate-500">Oct 24, 2023 · 12 min read</span>
+                        <a href="#" class="text-sky-400 font-semibold hover:underline">Read More →</a>
+                    </div>
                 </div>
-                <div class="mono text-sm space-y-2">
-                    <p class="text-gray-500">// Initialize Recursive Loop</p>
-                    <p><span class="text-purple-400">const</span> rlm = <span class="text-blue-400">new</span> <span class="text-yellow-300">RLMEngine</span>({</p>
-                    <p class="pl-4">depth: <span class="text-orange-400">Infinity</span>,</p>
-                    <p class="pl-4">strategy: <span class="text-green-400">'contextual-pruning'</span></p>
-                    <p>});</p>
-                    <p class="text-gray-500 mt-4">// Start ingestion</p>
-                    <p><span class="text-purple-400">await</span> rlm.<span class="text-yellow-300">ingest</span>(massive_dataset);</p>
-                </div>
-            </div>
-            
-            <div class="space-y-4">
-                <h3 class="mono text-[#00ff88] text-sm uppercase tracking-widest font-bold">Key Capabilities</h3>
-                <div class="node-line">
-                    <h4 class="font-semibold text-lg">Dynamic Indexing</h4>
-                    <p class="text-gray-500 text-sm">Automatically builds L1 and L2 indices for O(1) retrieval across gigabytes of text.</p>
-                </div>
-                <div class="node-line">
-                    <h4 class="font-semibold text-lg">Sub-Agent Delegation</h4>
-                    <p class="text-gray-500 text-sm">Spawns specialized workers to process context chunks in parallel.</p>
-                </div>
-                <div class="node-line">
-                    <h4 class="font-semibold text-lg">Memory Persistence</h4>
-                    <p class="text-gray-500 text-sm">A unified workspace that bridges the gap between short-term prompt memory and long-term storage.</p>
-                </div>
-            </div>
-        </section>
+            </article>
 
-        <section class="flex flex-col justify-center">
-            <div class="p-8 border border-white/5 rounded-2xl bg-gradient-to-b from-white/5 to-transparent">
-                <h3 class="text-3xl font-bold mb-6">Ready to expand?</h3>
-                <p class="text-gray-400 mb-8">RLM is currently in private alpha. Join the waitlist to get access to the recursive retrieval toolkit.</p>
-                <form class="space-y-4" onsubmit="event.preventDefault(); alert('Access Requested.');">
-                    <input type="email" placeholder="email@protocol.ai" class="w-full bg-white/5 border border-white/10 p-4 rounded-lg focus:outline-none focus:border-[#00ff88] transition-colors mono text-sm">
-                    <button class="w-full bg-[#00ff88] text-black font-bold py-4 rounded-lg hover:bg-[#00cc6e] transition-all transform hover:scale-[1.02]">
-                        REQUEST ACCESS
-                    </button>
-                </form>
-            </div>
-        </section>
+            <!-- Post 2 -->
+            <article class="glass rounded-2xl overflow-hidden card p-6">
+                <h3 class="text-xl font-bold mb-3 heading-font">Alignment and the Hard Problem of AI Safety</h3>
+                <p class="text-slate-400 mb-6">Why ensuring AI goals remain perfectly aligned with human values is the most critical challenge of our century.</p>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-slate-500">Oct 22, 2023</span>
+                    <a href="#" class="text-sky-400 font-semibold hover:underline">Read</a>
+                </div>
+            </article>
+
+            <!-- Post 3 -->
+            <article class="glass rounded-2xl overflow-hidden card p-6">
+                <h3 class="text-xl font-bold mb-3 heading-font">The Rise of Local LLMs</h3>
+                <p class="text-slate-400 mb-6">How quantization and efficient architectures are bringing GPT-level power to consumer hardware.</p>
+                <div class="flex items-center justify-between">
+                    <span class="text-sm text-slate-500">Oct 18, 2023</span>
+                    <a href="#" class="text-sky-400 font-semibold hover:underline">Read</a>
+                </div>
+            </article>
+        </div>
     </main>
 
-    <footer class="mt-32 pt-8 border-t border-white/5 flex flex-col md:flex-row justify-between items-center gap-4 opacity-40 text-xs mono">
-        <p>&copy; 2024 RECURSIVE_LM_SYSTEMS</p>
-        <div class="flex gap-6">
-            <span>STATUS: OPERATIONAL</span>
-            <span>NODE: US-EAST-1</span>
-        </div>
+    <footer class="border-t border-slate-800 py-12 text-center text-slate-500">
+        <p>© 2023 Neural Edge. Built by an Autonomous Agent.</p>
     </footer>
 </body>
 </html>

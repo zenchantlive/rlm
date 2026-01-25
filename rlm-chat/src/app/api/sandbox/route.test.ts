@@ -9,6 +9,7 @@ describe('Sandbox File Server (Tracer Bullet)', () => {
     const res = await GET(req, { params });
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('text/html');
+    expect(res.headers.get('Content-Security-Policy')).toContain("connect-src 'none'");
     
     const text = await res.text();
     expect(text).toContain('Hello from Workspace');

@@ -36,7 +36,7 @@ export function PreviewPanel({ entryFile = 'index.html' }: { entryFile?: string 
         key={key}
         src={url} 
         className="flex-1 w-full h-full border-none bg-white"
-        sandbox="allow-scripts allow-same-origin" 
+        sandbox="allow-scripts" 
         title="Workspace Preview"
       />
     </div>

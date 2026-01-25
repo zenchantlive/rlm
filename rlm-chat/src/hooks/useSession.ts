@@ -30,7 +30,7 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
         sessionId: initialSessionId || null,
         createdAt: null,
         isInitialized: false,
-        isLoading: false,
+        isLoading: true, // Start loading to check persistence
         error: null,
     });
 
@@ -56,11 +56,20 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
                     isLoading: false,
                     error: null,
                 });
+                // Persist successful session
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem('rlm_session_id', sessionId);
+                }
             } else {
+                // If fetch fails (e.g. 404), clear persistence
+                if (typeof window !== 'undefined') {
+                    localStorage.removeItem('rlm_session_id');
+                }
                 setSession(prev => ({
                     ...prev,
                     isLoading: false,
                     error: response.error?.message || 'Failed to fetch session',
+                    sessionId: null // Clear invalid session ID
                 }));
             }
         } catch (err) {
@@ -88,6 +97,10 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
                     isLoading: false,
                     error: null,
                 });
+                // Persist new session
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem('rlm_session_id', newSessionId);
+                }
                 // Fetch initial stats
                 await fetchSession(newSessionId);
             } else {
@@ -211,6 +224,20 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
     useEffect(() => {
         if (initialSessionId) {
             fetchSession(initialSessionId);
+            return;
+        }
+
+        // Check local storage for persisted session
+        if (typeof window !== 'undefined') {
+            const savedSessionId = localStorage.getItem('rlm_session_id');
+            if (savedSessionId) {
+                fetchSession(savedSessionId);
+            } else {
+                // No session found, stop loading so consumer can create one
+                setSession(prev => ({ ...prev, isLoading: false }));
+            }
+        } else {
+            setSession(prev => ({ ...prev, isLoading: false }));
         }
     }, [initialSessionId, fetchSession]);
 

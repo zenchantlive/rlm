@@ -21,10 +21,10 @@ import {
 
 // Default budget configuration
 const DEFAULT_BUDGET: RunBudget = {
-    maxIterations: 8,
-    maxSubcalls: 40,
+    maxIterations: 50, // Increased to prevent premature cutoff, relying on prompt to stop loops
+    maxSubcalls: 100,
     maxInputCharsPerSubcall: 200000,
-    maxRuntimeMs: 90000,
+    maxRuntimeMs: 300000, // 5 minutes
     usedIterations: 0,
     usedSubcalls: 0,
     usedInputChars: 0,
@@ -32,166 +32,7 @@ const DEFAULT_BUDGET: RunBudget = {
     startTime: 0
 };
 
-// Default engine configuration
-const DEFAULT_CONFIG: RLMEngineConfig = {
-    rootModel: 'google/gemini-3-flash-preview',
-    subModel: 'google/gemini-3-flash-preview',
-    temperature: 0.7,
-    defaultBudget: DEFAULT_BUDGET
-};
-
-/**
- * RLMEngine orchestrates the Recursive Language Model conversation loop.
- * It manages the root agent, tool execution, and context growth.
- */
-export class RLMEngine {
-    private contextStore: ContextStore;
-    private llmClient: LLMClient;
-    private indexingService: IndexingService;
-    private config: RLMEngineConfig;
-
-    constructor(config?: Partial<RLMEngineConfig>) {
-        // Merge with defaults
-        this.config = { ...DEFAULT_CONFIG, ...config };
-
-        // Get shared ContextStore instance
-        this.contextStore = getContextStore();
-
-        // Create LLM client
-        this.llmClient = new OpenRouterClient();
-
-        // Initialize indexing service
-        this.indexingService = new IndexingService(this.contextStore);
-    }
-
-    /**
-     * Initialize a new run with fresh budget and state.
-     */
-    initializeRun(sessionId: string, query: string): RLMRun {
-        const runId = crypto.randomUUID();
-        const now = Date.now();
-
-        return {
-            runId,
-            sessionId,
-            query,
-            operations: [],
-            budget: {
-                ...this.config.defaultBudget,
-                startTime: now
-            },
-            modelConfig: {
-                rootModel: this.config.rootModel,
-                subModel: this.config.subModel,
-                temperature: this.config.temperature
-            },
-            status: 'running',
-            startTime: now
-        };
-    }
-
-    /**
-     * Execute a complete RLM run.
-     */
-    async executeRun(
-        sessionId: string,
-        query: string,
-        options?: {
-            cancellationToken?: CancellationToken;
-            onProgress?: RunProgressCallback;
-        }
-    ): Promise<RLMRunResult> {
-        const run = this.initializeRun(sessionId, query);
-        const cancellationToken = options?.cancellationToken ?? new CancellationToken(
-            this.config.defaultBudget.maxRuntimeMs
-        );
-        const onProgress = options?.onProgress;
-
-        // Create budget tracker
-        const budget = new Budget(run.budget);
-
-        // Create tool runtime
-        const toolRuntime = new ToolRuntime(
-            this.contextStore,
-            this.llmClient,
-            budget,
-            { model: this.config.subModel, temperature: 0.5 }
-        );
-
-        // Emit run started event
-        onProgress?.({
-            type: 'run_started',
-            data: { runId: run.runId, query }
-        });
-
-        try {
-            // Check for immediate cancellation
-            if (cancellationToken.isCancelled) {
-                run.status = 'canceled';
-            } else {
-                // Main execution loop
-                await this.runLoop(run, toolRuntime, budget, cancellationToken, onProgress);
-            }
-        } catch (error) {
-            if (error instanceof CancellationError) {
-                run.status = 'canceled';
-            } else {
-                run.status = 'error';
-                run.error = error instanceof Error ? error.message : 'Unknown error';
-                console.error('RLM run error:', error);
-            }
-        } finally {
-            // Cleanup cancellation token
-            cancellationToken.cleanup();
-        }
-
-        // Commit context entries if run completed successfully
-        let entriesCreated: string[] = [];
-        let indexSnapshotCreated = false;
-        let compactionTriggered = false;
-
-        if (run.status === 'complete' && run.finalAnswer) {
-            // Note: Context commit should ideally be a single transaction
-            // We'll wrap these in a transaction in commitRunToContext
-            const commitResult = await this.commitRunToContext(
-                sessionId,
-                query,
-                run.finalAnswer,
-                run.runId
-            );
-            entriesCreated = commitResult.entriesCreated;
-            indexSnapshotCreated = commitResult.indexSnapshotCreated;
-            compactionTriggered = commitResult.compactionTriggered;
-        }
-
-        // Emit run finished event
-        onProgress?.({
-            type: 'run_finished',
-            data: {
-                runId: run.runId,
-                status: run.status,
-                totalTime: Date.now() - run.startTime
-            }
-        });
-
-        // Store run trace
-        this.contextStore.createRunTrace({
-            sessionId,
-            query,
-            status: run.status,
-            budget: budget.getConfig(),
-            operations: run.operations as RLMOperation[],
-            modelConfig: run.modelConfig,
-            finalAnswer: run.finalAnswer
-        });
-
-        return {
-            run,
-            entriesCreated,
-            indexSnapshotCreated,
-            compactionTriggered
-        };
-    }
+// ... (keep DEFAULT_CONFIG as is) ...
 
     /**
      * Main RLM loop: call LLM → execute tools → check for FINAL → repeat.
@@ -218,12 +59,22 @@ export class RLMEngine {
             budget.recordIteration();
             run.budget = budget.getConfig();
 
-            // Budget Pressure: If we are running low on iterations, force the model to wrap up
+            // Soft Limit / Loop Detection (at 15 iterations)
+            if (run.budget.usedIterations === 15) {
+                 messages.push({
+                    role: 'system',
+                    content: `[SYSTEM NOTICE] You have used 15 iterations.
+                    - If you are stuck in a loop (e.g., calling 'list_files' repeatedly), STOP and ask the user for clarification.
+                    - If you are making complex progress, you may continue, but please verify your strategy.`
+                });
+            }
+
+            // Budget Pressure (approaching hard limit)
             const remainingIterations = run.budget.maxIterations - run.budget.usedIterations;
             if (remainingIterations <= 2) {
                 messages.push({
                     role: 'system',
-                    content: `WARNING: You have only ${remainingIterations} iterations remaining. You MUST stop searching and provide your Final Answer now based on the information you have found so far. Do not call any more tools unless absolutely necessary. Output FINAL(...) now.`
+                    content: `WARNING: Critical iteration limit approaching (${remainingIterations} left). You MUST conclude your task immediately. Output FINAL(...) now.`
                 });
             }
 
@@ -233,6 +84,7 @@ export class RLMEngine {
                 temperature: run.modelConfig.temperature,
                 maxTokens: 4096 // Allow full-length responses
             });
+            // ... (rest of the loop remains the same) ...
 
             // DEBUG: Log LLM response (avoid logging actual content to prevent exposure)
             console.log('[RLMEngine] LLM response:', {

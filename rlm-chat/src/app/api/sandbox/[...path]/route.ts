@@ -45,6 +45,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       headers: {
         'Content-Type': contentType,
         'Cache-Control': 'no-store, must-revalidate',
+        'Content-Security-Policy': "default-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'none';",
       },
     });
   } catch {

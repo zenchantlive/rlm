@@ -192,10 +192,8 @@ export class ToolRuntime {
             }
 
             const files = await readdir(fullPath);
-            console.log(`[RLM TOOL] list_files("${path}") → ${files.length} items`);
             return { files };
         } catch (error) {
-            console.error(`[RLM TOOL] list_files error:`, error);
             return { error: error instanceof Error ? error.message : 'Unknown error' };
         }
     }
@@ -210,8 +208,21 @@ export class ToolRuntime {
             }
 
             const content = await readFile(fullPath, 'utf-8');
+            const contentHash = crypto.createHash('sha256').update(content).digest('hex');
+
+            // OPTIMIZATION: Only persist large files to Context Store to prevent bloat.
+            // Small files (< 4KB) are returned directly in the tool output, which is
+            // automatically saved as part of the 'turn_assistant' / 'tool' history.
+            if (content.length <= 4000) {
+                return { 
+                    status: "read", 
+                    content, 
+                    message: `Read ${content.length} chars. (Small file, not persisted to separate doc_chunk)`
+                };
+            }
             
-            // Store in context for infinite memory
+            // For large files, we MUST persist to allow 'get_entry' retrieval
+            // TODO: Add check to see if hash already exists to avoid duplicates
             const entry = await this.contextStore.addEntry({
                 sessionId,
                 type: 'doc_chunk',
@@ -222,7 +233,7 @@ export class ToolRuntime {
                     source: 'read_file', 
                     charLen: content.length,
                     tokenEst: Math.ceil(content.length / 4),
-                    hash: crypto.createHash('sha256').update(content).digest('hex').slice(0, 16)
+                    hash: contentHash
                 }
             });
 
@@ -230,20 +241,11 @@ export class ToolRuntime {
             this.budget.recordSubcall(0, content.length); 
 
             // Hybrid Return Strategy
-            if (content.length > 2000) {
-                console.log(`[RLM TOOL] read_file("${path}") → Stored large content (ID: ${entry.entryId})`);
-                return { 
-                    status: "stored_large", 
-                    entryId: entry.entryId, 
-                    message: `Content (${content.length} chars) stored. Use 'get_entry' with ID "${entry.entryId}" to read specific parts.`
-                };
-            }
-            
-            console.log(`[RLM TOOL] read_file("${path}") → Returned content`);
+            console.log(`[RLM TOOL] read_file("${path}") → Stored large content (ID: ${entry.entryId})`);
             return { 
-                status: "read", 
-                content, 
-                entryId: entry.entryId 
+                status: "stored_large", 
+                entryId: entry.entryId, 
+                message: `Content (${content.length} chars) stored. Use 'get_entry' with ID "${entry.entryId}" to read specific parts.`
             };
         } catch (error) {
             console.error(`[RLM TOOL] read_file error:`, error);
