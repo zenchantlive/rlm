@@ -99,6 +99,7 @@ export async function POST(request: Request) {
           path,
           operation: 'user_edit',
           charLen: content.length,
+          tokenEst: Math.ceil(content.length / 4),
           hash: crypto.createHash('sha256').update(content).digest('hex').slice(0, 16)
         }
       });

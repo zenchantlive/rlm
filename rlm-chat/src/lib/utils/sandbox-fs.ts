@@ -1,4 +1,4 @@
-import { resolve, normalize, sep } from 'path';
+import { resolve, sep } from 'path';
 
 /**
  * Sandbox FS Utility
