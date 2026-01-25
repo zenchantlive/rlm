@@ -12,6 +12,7 @@ import { useChat } from '@/hooks/useChat';
 import { useTrace } from '@/hooks/useTrace';
 import { SimpleEditor } from '@/components/workspace/SimpleEditor';
 import { FileTree } from '@/components/workspace/FileTree';
+import { PreviewPanel } from '@/components/workspace/PreviewPanel';
 import type { OperationState } from '@/lib/api/frontend-types';
 
 type TabType = 'chat' | 'context' | 'traces' | 'workspace';
@@ -299,7 +300,7 @@ export default function Home() {
                     selectedPath={selectedFile} 
                   />
                 </div>
-                <div className="flex-1 p-4 bg-[#0A0A0A]">
+                <div className="flex-1 border-r border-slate-700/50 bg-[#0A0A0A]">
                   {selectedFile ? (
                     <SimpleEditor initialPath={selectedFile} />
                   ) : (
@@ -307,6 +308,9 @@ export default function Home() {
                       Select a file to edit
                     </div>
                   )}
+                </div>
+                <div className="w-[400px] flex-shrink-0">
+                  <PreviewPanel entryFile="index.html" />
                 </div>
               </div>
             )}

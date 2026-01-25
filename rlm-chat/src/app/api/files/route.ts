@@ -64,19 +64,39 @@ export async function GET(request: Request) {
 
   
 
-  const root = SANDBOX_ROOT;
+    const root = SANDBOX_ROOT;
 
+  
 
+  
 
-  if (action === 'list') {
+  
 
-    try {
+    if (action === 'list') {
 
-      const files = await getFiles(root, root);
+  
 
-      return NextResponse.json({ files });
+      try {
 
-    } catch (error) {
+  
+
+        console.log('[API] Listing files from sandbox root:', root);
+
+  
+
+        const files = await getFiles(root, root);
+
+  
+
+        return NextResponse.json({ files });
+
+  
+
+      } catch (error) {
+
+  
+
+  
 
       return NextResponse.json({ error: String(error) }, { status: 500 });
 

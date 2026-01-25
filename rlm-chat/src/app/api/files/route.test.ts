@@ -6,9 +6,10 @@ import { unlink, readFile } from 'fs/promises';
 describe('Files API (Tracer Bullet)', () => {
   const testPath = 'public/test-tracer-vitest.txt';
   const content = 'Hello Tracer Bullet Vitest';
-  const fullPath = join(process.cwd(), testPath);
+  // With sandbox, the full path is now inside workspace/
+  const fullPath = join(process.cwd(), 'workspace', testPath);
 
-  it('should save a file to disk', async () => {
+  it('should save a file to disk (in sandbox)', async () => {
     const req = new Request('http://localhost/api/files', {
       method: 'POST',
       body: JSON.stringify({ path: testPath, content }),
@@ -50,7 +51,7 @@ describe('Files API (Tracer Bullet)', () => {
     expect(body.error).toContain('Invalid path');
   });
 
-  it('should list files recursively', async () => {
+  it('should list files recursively (in sandbox)', async () => {
     const req = new Request('http://localhost/api/files?action=list', {
       method: 'GET',
     });
@@ -60,10 +61,9 @@ describe('Files API (Tracer Bullet)', () => {
     
     const body = await res.json();
     expect(Array.isArray(body.files)).toBe(true);
-    expect(body.files).toContain('package.json');
-    // Should verify it found the test file too
-    // Note: readdir might return paths with backslashes on Windows, we should handle normalization if needed
-    // But 'package.json' is at root so it should be fine.
+    // Should verify it found the sandbox files
+    expect(body.files).toContain('README.md'); 
+    expect(body.files).not.toContain('package.json'); // Should NOT see root files
   });
 
   afterAll(async () => {

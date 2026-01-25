@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useFile } from '@/hooks/useFile';
-import { FileIcon, FolderIcon, RefreshCw, ChevronRight, ChevronDown } from 'lucide-react';
+import { FileIcon, RefreshCw } from 'lucide-react';
 
 interface FileTreeProps {
   onSelect: (path: string) => void;
@@ -13,13 +13,13 @@ export function FileTree({ onSelect, selectedPath }: FileTreeProps) {
   const { listFiles, isLoading } = useFile();
   const [files, setFiles] = useState<string[]>([]);
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     listFiles().then(setFiles).catch(console.error);
-  };
+  }, [listFiles]);
 
   useEffect(() => {
     refresh();
-  }, [listFiles]);
+  }, [refresh]);
 
   // Simple flat list for now, we can make it a tree structure later if needed
   // Or purely visual grouping

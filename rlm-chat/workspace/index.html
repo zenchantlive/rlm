@@ -3,28 +3,79 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Agent Workspace</title>
+    <title>My Minimalist Blog</title>
+    <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body {
-            background-color: #111;
-            color: #eee;
-            font-family: monospace;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-        }
-        h1 {
-            border-bottom: 2px solid #3B82F6;
-            padding-bottom: 1rem;
-        }
+        body { background-color: #f9fafb; color: #111827; }
+        .post-card { transition: transform 0.2s; }
+        .post-card:hover { transform: translateY(-4px); }
     </style>
 </head>
-<body>
-    <div>
-        <h1>Hello from Workspace</h1>
-        <p>This file is in rlm-chat/workspace/index.html</p>
-    </div>
+<body class="max-w-3xl mx-auto px-4 py-12">
+    <header class="mb-16 border-b pb-8">
+        <h1 class="text-4xl font-bold tracking-tight">Thoughts & Discoveries</h1>
+        <p class="mt-4 text-gray-600">A minimalist space for sharing ideas, code, and stories.</p>
+        <nav class="mt-6 flex gap-4 text-sm font-medium text-blue-600">
+            <a href="#" class="hover:underline">Home</a>
+            <a href="#" class="hover:underline">About</a>
+            <a href="#" class="hover:underline">Newsletter</a>
+        </nav>
+    </header>
+
+    <main class="space-y-12">
+        <!-- Post 1 -->
+        <article class="post-card group">
+            <time class="text-sm text-gray-500">October 24, 2023</time>
+            <h2 class="text-2xl font-semibold mt-2 group-hover:text-blue-600">
+                <a href="#">Building a Sustainable Digital Garden</a>
+            </h2>
+            <p class="mt-3 text-gray-600 leading-relaxed">
+                Digital gardens are more than just blogs; they are living ecosystems of notes and thoughts. 
+                In this post, I explore how to move away from chronological feeds...
+            </p>
+            <div class="mt-4">
+                <a href="#" class="text-sm font-bold text-gray-900 border-b-2 border-blue-200 hover:border-blue-500">Read More &rarr;</a>
+            </div>
+        </article>
+
+        <!-- Post 2 -->
+        <article class="post-card group border-t pt-12">
+            <time class="text-sm text-gray-500">September 12, 2023</time>
+            <h2 class="text-2xl font-semibold mt-2 group-hover:text-blue-600">
+                <a href="#">The Future of Recursive Language Models</a>
+            </h2>
+            <p class="mt-3 text-gray-600 leading-relaxed">
+                Context management is the final frontier for LLMs. By implementing recursive retrieval 
+                loops, we can handle massive datasets without losing the narrative thread...
+            </p>
+            <div class="mt-4">
+                <a href="#" class="text-sm font-bold text-gray-900 border-b-2 border-blue-200 hover:border-blue-500">Read More &rarr;</a>
+            </div>
+        </article>
+
+        <!-- Post 3 -->
+        <article class="post-card group border-t pt-12">
+            <time class="text-sm text-gray-500">August 05, 2023</time>
+            <h2 class="text-2xl font-semibold mt-2 group-hover:text-blue-600">
+                <a href="#">Why Minimalist Design Still Wins</a>
+            </h2>
+            <p class="mt-3 text-gray-600 leading-relaxed">
+                Removing friction isn't just about speed—it's about respect for the reader's attention. 
+                Let's look at why whitespace and typography are the only tools you really need...
+            </p>
+            <div class="mt-4">
+                <a href="#" class="text-sm font-bold text-gray-900 border-b-2 border-blue-200 hover:border-blue-500">Read More &rarr;</a>
+            </div>
+        </article>
+    </main>
+
+    <footer class="mt-20 pt-8 border-t text-sm text-gray-500 flex justify-between">
+        <p>&copy; 2023 My Blog. Built with RLM.</p>
+        <div class="flex gap-4">
+            <a href="#">Twitter</a>
+            <a href="#">GitHub</a>
+            <a href="#">RSS</a>
+        </div>
+    </footer>
 </body>
 </html>
