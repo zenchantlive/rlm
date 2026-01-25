@@ -3,75 +3,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>The Neural Edge | Exploring Artificial Intelligence</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <style>
-        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
-        .heading-font { font-family: 'Space Grotesk', sans-serif; }
-        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); }
-        .gradient-text { background: linear-gradient(90deg, #38bdf8, #818cf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-        .card:hover { transform: translateY(-5px); transition: all 0.3s ease; border-color: #38bdf8; }
-    </style>
+    <title>Simple JS Blog</title>
+    <link rel="stylesheet" href="style.css">
 </head>
-<body class="min-h-screen">
-    <nav class="sticky top-0 z-50 glass px-6 py-4">
-        <div class="max-w-6xl mx-auto flex justify-between items-center">
-            <h1 class="text-2xl font-bold heading-font gradient-text">NEURAL EDGE</h1>
-            <div class="space-x-8 hidden md:flex font-medium">
-                <a href="#" class="hover:text-sky-400 transition">Articles</a>
-                <a href="#" class="hover:text-sky-400 transition">Research</a>
-                <a href="#" class="hover:text-sky-400 transition">Ethics</a>
-                <a href="#" class="bg-sky-600 px-4 py-2 rounded-lg hover:bg-sky-500 transition">Subscribe</a>
-            </div>
-        </div>
-    </nav>
-
-    <header class="max-w-6xl mx-auto px-6 py-20 text-center">
-        <h2 class="text-5xl md:text-7xl font-bold heading-font mb-6">The Future of <span class="gradient-text">Intelligence</span></h2>
-        <p class="text-slate-400 text-xl max-w-2xl mx-auto">Deep dives into Large Language Models, Neural Architecture, and the path to AGI.</p>
+<body>
+    <header>
+        <h1>My Simple Blog</h1>
     </header>
+    
+    <main>
+        <section id="post-form">
+            <h2>Create a New Post</h2>
+            <form id="blog-form">
+                <input type="text" id="title" placeholder="Post Title" required>
+                <textarea id="content" placeholder="Write your content here..." required></textarea>
+                <button type="submit">Publish Post</button>
+            </form>
+        </section>
 
-    <main class="max-w-6xl mx-auto px-6 pb-20">
-        <div class="grid md:grid-cols-2 gap-8">
-            <!-- Featured Post -->
-            <article class="glass rounded-2xl overflow-hidden card col-span-full md:flex">
-                <div class="md:w-1/2 h-64 md:h-auto bg-[url('https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&q=80&w=1000')] bg-cover bg-center"></div>
-                <div class="p-8 md:w-1/2">
-                    <span class="text-sky-400 font-semibold uppercase tracking-wider text-sm">Featured</span>
-                    <h3 class="text-3xl font-bold mt-2 mb-4 heading-font">The Transformer Revolution: Beyond Attention</h3>
-                    <p class="text-slate-400 mb-6">Exploring how the next generation of architectures might move beyond the standard attention mechanism to achieve true long-term reasoning.</p>
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm text-slate-500">Oct 24, 2023 · 12 min read</span>
-                        <a href="#" class="text-sky-400 font-semibold hover:underline">Read More →</a>
-                    </div>
-                </div>
-            </article>
+        <hr>
 
-            <!-- Post 2 -->
-            <article class="glass rounded-2xl overflow-hidden card p-6">
-                <h3 class="text-xl font-bold mb-3 heading-font">Alignment and the Hard Problem of AI Safety</h3>
-                <p class="text-slate-400 mb-6">Why ensuring AI goals remain perfectly aligned with human values is the most critical challenge of our century.</p>
-                <div class="flex items-center justify-between">
-                    <span class="text-sm text-slate-500">Oct 22, 2023</span>
-                    <a href="#" class="text-sky-400 font-semibold hover:underline">Read</a>
-                </div>
-            </article>
-
-            <!-- Post 3 -->
-            <article class="glass rounded-2xl overflow-hidden card p-6">
-                <h3 class="text-xl font-bold mb-3 heading-font">The Rise of Local LLMs</h3>
-                <p class="text-slate-400 mb-6">How quantization and efficient architectures are bringing GPT-level power to consumer hardware.</p>
-                <div class="flex items-center justify-between">
-                    <span class="text-sm text-slate-500">Oct 18, 2023</span>
-                    <a href="#" class="text-sky-400 font-semibold hover:underline">Read</a>
-                </div>
-            </article>
-        </div>
+        <section id="posts-container">
+            <h2>Recent Posts</h2>
+            <div id="posts-list"></div>
+        </section>
     </main>
 
-    <footer class="border-t border-slate-800 py-12 text-center text-slate-500">
-        <p>© 2023 Neural Edge. Built by an Autonomous Agent.</p>
-    </footer>
+    <script src="script.js"></script>
 </body>
 </html>

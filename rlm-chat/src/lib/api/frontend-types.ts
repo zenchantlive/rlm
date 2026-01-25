@@ -99,6 +99,8 @@ export interface OperationState {
         count?: number;
         chars?: number;
         cached?: boolean;
+        additions?: number;
+        deletions?: number;
     };
     duration?: number;
     timestamp: Date;

@@ -1,0 +1,161 @@
+/**
+ * ProjectHub Component
+ * 
+ * Central dashboard for project lifecycle, reasoning, and status.
+ * Replaces simple StatusIndicator with high-fidelity control gates.
+ */
+
+'use client';
+
+import React from 'react';
+import type { BudgetProgress, OperationState } from '@/lib/api/frontend-types';
+import type { RunTrace } from '@/lib/api/types';
+import { Card, CardHeader } from '../ui/Card';
+import { Button } from '../ui/Button';
+import { StatusDot, Badge } from '../ui/Badge';
+import { BudgetDisplay } from './BudgetDisplay';
+import { OperationFeed } from './OperationFeed';
+import { CheckCircle2, AlertCircle, Play, Edit3 } from 'lucide-react';
+
+interface ProjectHubProps {
+    status: RunTrace['status'] | 'idle' | 'awaiting_approval';
+    budget: BudgetProgress | null;
+    operations: OperationState[];
+    isProcessing: boolean;
+    onCancel?: () => void;
+    onApprovePlan?: () => void;
+    onEditPlan?: () => void;
+    className?: string;
+}
+
+const statusConfig = {
+    idle: {
+        label: 'IDLE',
+        variant: 'neutral' as const,
+        description: 'Ready for input',
+    },
+    running: {
+        label: 'RUNNING',
+        variant: 'warning' as const,
+        description: 'Processing request...',
+    },
+    awaiting_approval: {
+        label: 'PLAN PENDING',
+        variant: 'info' as const,
+        description: 'Waiting for your review',
+    },
+    complete: {
+        label: 'COMPLETE',
+        variant: 'success' as const,
+        description: 'Request finished successfully',
+    },
+    error: {
+        label: 'ERROR',
+        variant: 'error' as const,
+        description: 'Request failed',
+    },
+    canceled: {
+        label: 'CANCELED',
+        variant: 'neutral' as const,
+        description: 'Request was canceled',
+    },
+    budget_exceeded: {
+        label: 'LIMIT EXCEEDED',
+        variant: 'error' as const,
+        description: 'Budget limits reached',
+    },
+};
+
+export const ProjectHub: React.FC<ProjectHubProps> = ({
+    status,
+    budget,
+    operations,
+    isProcessing,
+    onCancel,
+    onApprovePlan,
+    onEditPlan,
+    className = '',
+}) => {
+    const config = statusConfig[status as keyof typeof statusConfig] || statusConfig.idle;
+
+    return (
+        <div className={`flex flex-col gap-4 p-4 ${className}`}>
+            {/* Status Header */}
+            <Card>
+                <CardHeader
+                    title={
+                        <div className="flex items-center gap-2">
+                            <StatusDot status={status === 'running' ? 'running' : status === 'idle' ? 'idle' : 'complete'} />
+                            <span>{config.label}</span>
+                        </div>
+                    }
+                    subtitle={config.description}
+                    action={
+                        isProcessing && onCancel && (
+                            <Button
+                                variant="danger"
+                                size="sm"
+                                onClick={onCancel}
+                            >
+                                Cancel
+                            </Button>
+                        )
+                    }
+                />
+            </Card>
+
+            {/* Approval Gate */}
+            {status === 'awaiting_approval' && (
+                <div className="p-4 rounded-lg bg-teal-900/20 border border-teal-500/50 space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
+                    <div className="flex items-center gap-2 text-teal-400 font-bold text-xs uppercase tracking-widest">
+                        <AlertCircle className="w-4 h-4" />
+                        <span>Action Required</span>
+                    </div>
+                    <p className="text-sm text-slate-300">
+                        The agent has generated a new **Spec/Plan**. Please review the files in the workspace before proceeding.
+                    </p>
+                    <div className="flex gap-2">
+                        <Button 
+                            className="flex-1 gap-2 bg-emerald-600 hover:bg-emerald-500" 
+                            size="sm"
+                            onClick={onApprovePlan}
+                        >
+                            <Play className="w-3.5 h-3.5" />
+                            Approve & Execute
+                        </Button>
+                        <Button 
+                            variant="ghost" 
+                            className="gap-2 text-slate-400 hover:text-white" 
+                            size="sm"
+                            onClick={onEditPlan}
+                        >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            Edit
+                        </Button>
+                    </div>
+                </div>
+            )}
+
+            {/* Budget Section */}
+            <BudgetDisplay budget={budget} />
+
+            {/* Operations Section */}
+            <OperationFeed
+                operations={operations}
+                maxVisible={10}
+            />
+
+            {/* Quick Stats */}
+            {operations.length > 0 && (
+                <div className="flex items-center justify-between pt-2 border-t border-slate-700/50">
+                    <span className="text-xs text-slate-500 uppercase tracking-wide">
+                        Total Operations
+                    </span>
+                    <span className="font-mono text-sm text-slate-300">
+                        {operations.length}
+                    </span>
+                </div>
+            )}
+        </div>
+    );
+};

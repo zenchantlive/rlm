@@ -19,7 +19,7 @@ export interface ContextEntry {
     entryId: string;
     sessionId: string;
     createdAt: string;
-    type: 'doc_chunk' | 'turn_user' | 'turn_assistant' | 'summary' | 'index_v1' | 'system_meta';
+    type: 'doc_chunk' | 'turn_user' | 'turn_assistant' | 'summary' | 'index_v1' | 'system_meta' | 'file_diff';
     turnId?: number;
     source: string;
     text: string;
@@ -70,7 +70,7 @@ export interface RunTrace {
     startedAt: string;
     endedAt?: string;
     query: string;
-    status: 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded';
+    status: 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded' | 'awaiting_approval';
     budget: RunBudget;
     operations: RunOperation[];
     modelConfig: ModelConfig;
@@ -158,7 +158,7 @@ export class ContextStore {
     }
 
     private validateEntry(entry: Omit<ContextEntry, 'entryId' | 'createdAt'>): void {
-        const validTypes = ['doc_chunk', 'turn_user', 'turn_assistant', 'summary', 'index_v1', 'system_meta'];
+        const validTypes = ['doc_chunk', 'turn_user', 'turn_assistant', 'summary', 'index_v1', 'system_meta', 'file_diff'];
         if (!validTypes.includes(entry.type)) {
             throw new Error(`Invalid entry type: ${entry.type}`);
         }

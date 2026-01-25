@@ -386,10 +386,12 @@ async function executeRunInBackground(
                 // Convert engine events to SSE and broadcast to all subscribers
                 switch (event.type) {
                     case "run_started":
+                        console.log(`[SSE] Run started: ${event.data.runId}`);
                         // Already broadcast when POST was received, skip duplicate
                         break;
                     case "operation_started":
                         const opData = event.data as { operation: string; params: Record<string, unknown> };
+                        console.log(`[SSE] Operation started: ${opData.operation}`);
                         broadcastToSubscribers(sessionId, "operation_started", {
                             operation: opData.operation,
                             paramCount: Object.keys(opData.params).length,
@@ -398,12 +400,15 @@ async function executeRunInBackground(
                     case "operation_completed":
                         const completedData = event.data as { operation: string; result: unknown; duration: number };
                         stats.totalOps++;
+                        console.log(`[SSE] Operation completed: ${completedData.operation} (${completedData.duration}ms)`);
                         // Privacy-safe: extract metadata only
                         const resultMeta: Record<string, unknown> = {};
                         if (typeof completedData.result === "object" && completedData.result !== null) {
                             const r = completedData.result as Record<string, unknown>;
                             if ("count" in r) resultMeta.count = r.count;
                             if ("cached" in r) resultMeta.cached = r.cached;
+                            if ("additions" in r) resultMeta.additions = r.additions;
+                            if ("deletions" in r) resultMeta.deletions = r.deletions;
                             if ("charLen" in r || "chars" in r) {
                                 resultMeta.chars = r.charLen ?? r.chars;
                             }
@@ -411,11 +416,13 @@ async function executeRunInBackground(
                         broadcastToSubscribers(sessionId, "operation_completed", {
                             operation: completedData.operation,
                             resultMeta,
+                            result: completedData.result, // Include raw result for MessageBubble
                             duration: completedData.duration,
                         });
                         break;
                     case "final_answer":
                         const finalData = event.data as { answer: string };
+                        console.log(`[SSE] Final answer received: ${finalData.answer.substring(0, 50)}...`);
                         broadcastToSubscribers(sessionId, "final_answer", {
                             answer: finalData.answer,  // Send the actual answer!
                             answerLength: finalData.answer.length,

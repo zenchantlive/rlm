@@ -150,7 +150,7 @@ export class RLMEngine {
         let indexSnapshotCreated = false;
         let compactionTriggered = false;
 
-        if (run.status === 'complete' && run.finalAnswer) {
+        if ((run.status === 'complete' || run.status === 'awaiting_approval') && run.finalAnswer) {
             // Note: Context commit should ideally be a single transaction
             // We'll wrap these in a transaction in commitRunToContext
             const commitResult = await this.commitRunToContext(
@@ -293,6 +293,23 @@ export class RLMEngine {
                         tool_call_id: toolCall.id,
                         name: toolCall.function.name
                     });
+
+                    // GATING LOGIC: If a spec or plan was written, PAUSE the loop.
+                    if (toolCall.function.name === 'write_file') {
+                        const args = JSON.parse(toolCall.function.arguments);
+                        const path = args.path || '';
+                        if (path.startsWith('specs/') || path.startsWith('plans/')) {
+                            console.log(`[RLMEngine] Gating active: detected write to ${path}. Pausing for approval.`);
+                            run.status = 'awaiting_approval';
+                            run.finalAnswer = `I have generated the ${path.startsWith('specs/') ? 'specification' : 'implementation plan'}. Please review it in the workspace and click **Approve & Execute** to proceed.`;
+                            return; // Hard exit from runLoop
+                        }
+                    }
+                }
+
+                // AFTER tool calls, check if we were gated during tool execution
+                if (run.status === 'awaiting_approval') {
+                    return;
                 }
             }
 

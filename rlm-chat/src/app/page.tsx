@@ -95,6 +95,18 @@ export default function Home() {
     return compactContext(force);
   }, [compactContext]);
 
+  const handleApprovePlan = useCallback(async () => {
+    // Inject approval message into chat to unblock the engine
+    await handleSendMessage("Plan approved. Please proceed with the implementation according to the plan.");
+  }, [handleSendMessage]);
+
+  const handleEditPlan = useCallback(() => {
+    // Switch to workspace tab and select the plans directory
+    setActiveTab('workspace');
+    // If we have a standard naming convention, we could try to find it, 
+    // but for now we just switch views.
+  }, []);
+
   const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
     {
       id: 'chat',
@@ -260,6 +272,8 @@ export default function Home() {
                 onCancelRun={cancelRun}
                 onClearError={clearError}
                 onResetChat={resetChat}
+                onApprovePlan={handleApprovePlan}
+                onEditPlan={handleEditPlan}
               />
             )}
 

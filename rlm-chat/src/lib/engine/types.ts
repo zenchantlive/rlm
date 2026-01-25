@@ -5,7 +5,7 @@ import { RunBudget, ModelConfig } from '../db/context-store';
 /**
  * Valid statuses for an RLM run.
  */
-export type RLMRunStatus = 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded';
+export type RLMRunStatus = 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded' | 'awaiting_approval';
 
 /**
  * Configuration for the RLM engine execution.

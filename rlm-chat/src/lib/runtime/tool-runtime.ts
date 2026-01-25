@@ -6,6 +6,7 @@ import { LLMClient, LLMConfig } from '../llm/types';
 import { SubcallCache } from '../llm/subcall-cache';
 import { Budget } from './budget';
 import { resolveSandboxPath } from '../utils/sandbox-fs';
+import { DiffService } from '../utils/diff-service';
 
 export class ToolRuntime {
     private searchService: SearchService;
@@ -241,25 +242,52 @@ export class ToolRuntime {
             await writeFile(fullPath, content, 'utf-8');
             
             // 3. Store the DIFF in RLM (The "Story" of the file)
-            const diffSummary = this.generateDiffSummary(path, oldContent, content);
+            // Use high-fidelity Unified Diff for existing files
+            const isNewFile = oldContent === "";
+            let diffContent = "";
+            let entryType: 'system_meta' | 'file_diff' = 'system_meta';
+
+            if (isNewFile) {
+                diffContent = `CREATED FILE: ${path} (${content.length} chars)`;
+                entryType = 'system_meta';
+            } else {
+                diffContent = DiffService.createUnifiedDiff(path, oldContent, content);
+                
+                // If the diff is somehow larger than the file (massive rewrite), 
+                // we might want to store a summary instead, but for now we keep the diff 
+                // as it represents the literal 'evolution'.
+                entryType = 'file_diff';
+            }
+
+            const stats = !isNewFile ? DiffService.getDiffStats(diffContent) : { additions: 0, deletions: 0 };
+            console.log(`[DEBUG] Diff stats for ${path}: +${stats.additions}, -${stats.deletions}`);
+
             await this.contextStore.addEntry({
                 sessionId,
-                type: 'system_meta',
+                type: entryType,
                 source: 'tool_runtime',
-                text: diffSummary,
+                text: diffContent,
                 meta: { 
                     path, 
                     operation: 'write_file',
-                    isNewFile: oldContent === "",
+                    isNewFile,
+                    additions: stats.additions,
+                    deletions: stats.deletions,
                     charDelta: content.length - oldContent.length,
-                    charLen: diffSummary.length,
-                    tokenEst: Math.ceil(diffSummary.length / 4),
-                    hash: crypto.createHash('sha256').update(diffSummary).digest('hex').slice(0, 16)
+                    charLen: diffContent.length,
+                    tokenEst: Math.ceil(diffContent.length / 4),
+                    hash: crypto.createHash('sha256').update(diffContent).digest('hex').slice(0, 16)
                 }
             });
 
             this.budget.recordSubcall(content.length, 0);
-            return { success: true, path, diffSummary };
+            return { 
+                success: true, 
+                path, 
+                additions: stats.additions,
+                deletions: stats.deletions,
+                summary: isNewFile ? diffContent : `Updated with ${stats.additions} additions and ${stats.deletions} deletions.`
+            };
         } catch (error) {
             return { error: error instanceof Error ? error.message : 'Unknown error' };
         }

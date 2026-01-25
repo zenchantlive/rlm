@@ -120,9 +120,20 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                             if (toolCall.name === 'list_files') {
                                 return <FileListTool key={toolCall.id} result={toolCall.result as { files?: string[]; error?: string }} />;
                             }
+                            
+                            // Safely extract stats if present
+                            const res = toolCall.result as Record<string, unknown> | undefined;
+                            const hasStats = res && (typeof res.additions === 'number' || typeof res.deletions === 'number');
+
                             return (
-                                <div key={toolCall.id} className="text-[10px] font-mono text-slate-500 bg-slate-900/30 border border-slate-800 rounded px-2 py-1">
-                                    Tool Call: {toolCall.name}
+                                <div key={toolCall.id} className="text-[10px] font-mono text-slate-500 bg-slate-900/30 border border-slate-800 rounded px-2 py-1 flex justify-between items-center">
+                                    <span>Tool Call: {toolCall.name}</span>
+                                    {hasStats && (
+                                        <div className="flex gap-2">
+                                            <span className="text-emerald-500">+{res.additions}</span>
+                                            <span className="text-rose-500">-{res.deletions}</span>
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })}

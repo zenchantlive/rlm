@@ -342,13 +342,22 @@ export class ApiClient {
         sessionId: string,
         limit?: number
     ): Promise<ApiResponse<TraceSummary[]>> {
-        return this.requestWithRetry<TraceSummary[]>(
+        const response = await this.requestWithRetry<{ traces: TraceSummary[]; total: number }>(
             `/api/sessions/${sessionId}/traces`,
             {
                 method: 'GET',
                 query: { limit } as Record<string, string | number | boolean | undefined>,
             }
         );
+
+        if (response.success && response.data) {
+            return {
+                success: true,
+                data: response.data.traces
+            };
+        }
+
+        return response as ApiResponse<TraceSummary[]>;
     }
 
     /**

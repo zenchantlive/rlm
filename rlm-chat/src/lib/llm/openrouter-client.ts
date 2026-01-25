@@ -161,13 +161,17 @@ export class OpenRouterClient implements LLMClient {
             );
         }
 
-        const data = await response.json();
-        const choice = data.choices[0];
-
-        return {
-            content: choice.message.content,
-            toolCalls: choice.message.tool_calls,
-            finishReason: choice.finish_reason,
+                const data = await response.json();
+                const choice = data.choices[0];
+        
+                console.log(`[OpenRouterClient] Response content length: ${choice.message.content?.length || 0}`);
+                if (choice.message.tool_calls) {
+                    console.log(`[OpenRouterClient] Tool calls received: ${choice.message.tool_calls.length}`);
+                }
+        
+                return {
+                    content: choice.message.content,
+                    toolCalls: choice.message.tool_calls,            finishReason: choice.finish_reason,
             usage: {
                 promptTokens: data.usage?.prompt_tokens || 0,
                 completionTokens: data.usage?.completion_tokens || 0,

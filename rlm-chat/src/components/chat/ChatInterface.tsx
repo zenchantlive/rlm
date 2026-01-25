@@ -14,7 +14,7 @@ import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
 import { Button } from '../ui/Button';
 import { Badge, StatusDot } from '../ui/Badge';
-import { StatusIndicator } from '../status/StatusIndicator';
+import { ProjectHub } from '../status/ProjectHub';
 
 interface ChatInterfaceProps {
     sessionId: string | null;
@@ -27,12 +27,15 @@ interface ChatInterfaceProps {
     onCancelRun: () => Promise<void>;
     onClearError: () => void;
     onResetChat: () => void;
+    onApprovePlan?: () => void;
+    onEditPlan?: () => void;
     className?: string;
 }
 
-const statusConfig: Record<RunTrace['status'] | 'idle', { label: string; variant: 'success' | 'warning' | 'error' | 'neutral' }> = {
+const statusConfig: Record<RunTrace['status'] | 'idle' | 'awaiting_approval', { label: string; variant: 'success' | 'warning' | 'error' | 'neutral' | 'info' }> = {
     idle: { label: 'Ready', variant: 'neutral' },
     running: { label: 'Processing', variant: 'warning' },
+    awaiting_approval: { label: 'Plan Pending', variant: 'info' },
     complete: { label: 'Complete', variant: 'success' },
     error: { label: 'Error', variant: 'error' },
     canceled: { label: 'Canceled', variant: 'neutral' },
@@ -50,6 +53,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     onCancelRun,
     onClearError,
     onResetChat,
+    onApprovePlan,
+    onEditPlan,
     className = '',
 }) => {
     const handleSend = useCallback(async (query: string) => {
@@ -62,7 +67,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     }, [onCancelRun]);
 
     // Derive status directly from props
-    let currentStatus: RunTrace['status'] | 'idle' = 'idle';
+    let currentStatus: RunTrace['status'] | 'idle' | 'awaiting_approval' = 'idle';
     if (isProcessing) {
         currentStatus = 'running';
     } else if (error) {
@@ -139,14 +144,16 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                     </div>
                 </div>
 
-                {/* Side panel - Status */}
-                <div className="hidden lg:block w-80 border-l border-slate-700/50 overflow-y-auto">
-                    <StatusIndicator
+                {/* Side panel - Project Hub */}
+                <div className="hidden md:block w-80 border-l border-slate-700/50 overflow-y-auto">
+                    <ProjectHub
                         status={currentStatus}
                         budget={budget}
                         operations={operations}
                         isProcessing={isProcessing}
                         onCancel={isProcessing ? handleCancel : undefined}
+                        onApprovePlan={onApprovePlan}
+                        onEditPlan={onEditPlan}
                     />
                 </div>
             </div>
