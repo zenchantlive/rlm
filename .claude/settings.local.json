@@ -30,7 +30,10 @@
       "Bash(bunx vitest:*)",
       "Bash(bun run test:*)",
       "Bash(./node_modules/.bin/vitest.exe:*)",
-      "Bash(bd create:*)"
+      "Bash(bd create:*)",
+      "Bash(bd list:*)",
+      "Bash(bd stats:*)",
+      "Bash(bd prime:*)"
     ]
   }
 }
