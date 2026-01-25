@@ -38,6 +38,18 @@ describe('Files API (Tracer Bullet)', () => {
     expect(body.content).toBe(content);
   });
 
+  it('should block path traversal', async () => {
+    const req = new Request('http://localhost/api/files', {
+      method: 'POST',
+      body: JSON.stringify({ path: '../outside.txt', content: 'hack' }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error).toContain('Invalid path');
+  });
+
   afterAll(async () => {
     try { await unlink(fullPath); } catch {}
   });

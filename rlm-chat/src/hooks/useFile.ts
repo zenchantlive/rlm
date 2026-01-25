@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 
 export function useFile() {
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  const loadFile = async (path: string) => {
+  const loadFile = useCallback(async (path: string) => {
     setIsLoading(true);
     try {
       const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`);
@@ -16,9 +16,9 @@ export function useFile() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  const saveFile = async (path: string, content: string) => {
+  const saveFile = useCallback(async (path: string, content: string) => {
     setIsSaving(true);
     try {
       const res = await fetch('/api/files', {
@@ -35,7 +35,7 @@ export function useFile() {
     } finally {
       setIsSaving(false);
     }
-  };
+  }, []);
 
   return { loadFile, saveFile, isSaving, isLoading };
 }
