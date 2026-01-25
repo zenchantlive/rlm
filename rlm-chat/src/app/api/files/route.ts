@@ -85,24 +85,28 @@ export async function POST(request: Request) {
     // Sync to RLM Context Store if session provided
     if (sessionId) {
       const contextStore = getContextStore();
+      const session = contextStore.getSession(sessionId);
       
-      // Store a DIFF summary instead of full content to prevent DB bloat
-      const diffSummary = `USER EDITED FILE: ${path}\n` +
-                          `- Change: ${content.length - oldContent.length > 0 ? '+' : ''}${content.length - oldContent.length} chars`;
+      if (session) {
+        // Store a DIFF summary instead of full content to prevent DB bloat
+        const diffSummary = `USER EDITED FILE: ${path}\n` +
+                            `- Change: ${content.length - oldContent.length > 0 ? '+' : ''}${content.length - oldContent.length} chars`;
 
-      await contextStore.addEntry({
-        sessionId,
-        type: 'system_meta',
-        source: 'user_edit',
-        text: diffSummary,
-        meta: {
-          path,
-          operation: 'user_edit',
-          charLen: content.length,
-          tokenEst: Math.ceil(content.length / 4),
-          hash: crypto.createHash('sha256').update(content).digest('hex').slice(0, 16)
-        }
-      });
+        await contextStore.addEntry({
+          sessionId,
+          projectId: session.projectId,
+          type: 'system_meta',
+          source: 'user_edit',
+          text: diffSummary,
+          meta: {
+            path,
+            operation: 'user_edit',
+            charLen: content.length,
+            tokenEst: Math.ceil(content.length / 4),
+            hash: crypto.createHash('sha256').update(content).digest('hex').slice(0, 16)
+          }
+        });
+      }
     }
 
     return NextResponse.json({ success: true, writtenTo: fullPath });

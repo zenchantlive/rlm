@@ -38,7 +38,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ApiRespon
                 data: {
                     sessionId: session.sessionId,
                     projectId: session.projectId,
-                    createdAt: session.createdAt,
+                    createdAt: new Date(session.createdAt).toISOString(),
+                    lastActive: new Date(session.createdAt).toISOString(),
                     activeContextVersion: session.activeContextVersion,
                 },
             },
@@ -71,18 +72,18 @@ export async function GET(): Promise<NextResponse<ApiResponse<SessionListRespons
         const sessionManager = getSessionManager();
         const sessions = sessionManager.listSessions();
 
-        const response: SessionListResponse = {
-            sessions: sessions.map((s) => ({
-                sessionId: s.sessionId,
-                createdAt: s.createdAt,
-                activeContextVersion: s.activeContextVersion,
-            })),
-            total: sessions.length,
-        };
-
         return NextResponse.json({
             success: true,
-            data: response,
+            data: {
+                sessions: sessions.map((s) => ({
+                    sessionId: s.sessionId,
+                    projectId: s.projectId,
+                    createdAt: new Date(s.createdAt).toISOString(),
+                    lastActive: new Date(s.createdAt).toISOString(),
+                    activeContextVersion: s.activeContextVersion,
+                })),
+                total: sessions.length,
+            },
         });
     } catch (error) {
         const apiError = mapToApiError(error, "Failed to list sessions");

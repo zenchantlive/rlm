@@ -134,6 +134,26 @@ interface RunTraceRow {
     final_answer: string | null;
 }
 
+/**
+ * Database row types for projects
+ */
+interface ProjectRow {
+    project_id: string;
+    name: string;
+    root_path: string;
+    created_at: string;
+}
+
+/**
+ * Database row types for sessions
+ */
+interface SessionRow {
+    session_id: string;
+    project_id: string;
+    created_at: string;
+    active_context_version: number;
+}
+
 export class ContextStore {
     private db: Database.Database;
 
@@ -176,7 +196,7 @@ export class ContextStore {
 
     listProjects(): Project[] {
         const stmt = this.db.prepare('SELECT * FROM projects ORDER BY created_at DESC');
-        const rows = stmt.all() as any[];
+        const rows = stmt.all() as ProjectRow[];
         return rows.map(row => ({
             projectId: row.project_id,
             name: row.name,
@@ -187,7 +207,7 @@ export class ContextStore {
 
     getProject(projectId: string): Project | null {
         const stmt = this.db.prepare('SELECT * FROM projects WHERE project_id = ?');
-        const row = stmt.get(projectId) as any;
+        const row = stmt.get(projectId) as ProjectRow | undefined;
         if (!row) return null;
         return {
             projectId: row.project_id,
@@ -368,7 +388,7 @@ export class ContextStore {
 
     getSession(sessionId: string): Session | null {
         const stmt = this.db.prepare('SELECT * FROM sessions WHERE session_id = ?');
-        const row = stmt.get(sessionId) as any;
+        const row = stmt.get(sessionId) as SessionRow | undefined;
         if (!row) return null;
 
         return {
@@ -618,7 +638,7 @@ export class ContextStore {
         }
         sql += ' ORDER BY created_at DESC';
         const stmt = this.db.prepare(sql);
-        const rows = stmt.all(...params) as any[];
+        const rows = stmt.all(...params) as SessionRow[];
         return rows.map(row => ({
             sessionId: row.session_id,
             projectId: row.project_id,

@@ -25,6 +25,9 @@ vi.mock('../llm/openrouter-client', () => ({
 }));
 
 describe('RLMEngine', () => {
+    const projectId = 'test-project';
+    const sessionId = 'test-session';
+
     beforeEach(() => {
         // Reset stores before each test
         resetRLMEngine();
@@ -36,7 +39,8 @@ describe('RLMEngine', () => {
         }
 
         // Initialize with test DB path
-        getContextStore(TEST_DB_PATH);
+        const store = getContextStore(TEST_DB_PATH);
+        store.createProject('Test Project', '.');
     });
 
     afterEach(() => {
@@ -78,12 +82,13 @@ describe('RLMEngine', () => {
             const store = getContextStore();
 
             // Create a session first
-            store.createSession('test-session');
+            store.createSession(sessionId, projectId);
 
-            const run = engine.initializeRun('test-session', 'Test query');
+            const run = engine.initializeRun(sessionId, projectId, 'Test query');
 
             expect(run.runId).toBeDefined();
-            expect(run.sessionId).toBe('test-session');
+            expect(run.sessionId).toBe(sessionId);
+            expect(run.projectId).toBe(projectId);
             expect(run.query).toBe('Test query');
             expect(run.status).toBe('running');
             expect(run.operations).toEqual([]);
@@ -95,9 +100,9 @@ describe('RLMEngine', () => {
         it('should complete a simple run that returns FINAL immediately', async () => {
             const engine = getRLMEngine();
             const store = getContextStore();
-            store.createSession('test-session');
+            store.createSession(sessionId, projectId);
 
-            const result = await engine.executeRun('test-session', 'Test query');
+            const result = await engine.executeRun(sessionId, projectId, 'Test query');
 
             expect(result.run.status).toBe('complete');
             expect(result.run.finalAnswer).toBe('Test answer');
@@ -106,12 +111,12 @@ describe('RLMEngine', () => {
         it('should create turn_user and turn_assistant entries in context store', async () => {
             const engine = getRLMEngine();
             const store = getContextStore();
-            store.createSession('test-session');
+            store.createSession(sessionId, projectId);
 
-            await engine.executeRun('test-session', 'Test query');
+            await engine.executeRun(sessionId, projectId, 'Test query');
 
             // Check that entries were created
-            const entries = store.listEntries('test-session', {});
+            const entries = store.listEntries(sessionId, {});
             const userEntries = entries.filter(e => e.type === 'turn_user');
             const assistantEntries = entries.filter(e => e.type === 'turn_assistant');
 
@@ -126,12 +131,12 @@ describe('RLMEngine', () => {
         it('should respect cancellation token', async () => {
             const engine = getRLMEngine();
             const store = getContextStore();
-            store.createSession('test-session');
+            store.createSession(sessionId, projectId);
 
             const cancellationToken = new CancellationToken();
             cancellationToken.cancel(); // Cancel immediately
 
-            const result = await engine.executeRun('test-session', 'Test query', {
+            const result = await engine.executeRun(sessionId, projectId, 'Test query', {
                 cancellationToken
             });
 
@@ -141,13 +146,14 @@ describe('RLMEngine', () => {
         it('should trigger index snapshot every 10 turns', async () => {
             const engine = getRLMEngine();
             const store = getContextStore();
-            const sessionId = 'index-test-session';
-            store.createSession(sessionId);
+            const indexSessionId = 'index-test-session';
+            store.createSession(indexSessionId, projectId);
 
             // Add 9 turns manually
             for (let i = 1; i <= 9; i++) {
                 await store.addEntry({
-                    sessionId,
+                    sessionId: indexSessionId,
+                    projectId,
                     type: 'turn_user',
                     turnId: i,
                     source: 'chat',
@@ -159,7 +165,8 @@ describe('RLMEngine', () => {
                     }
                 });
                 await store.addEntry({
-                    sessionId,
+                    sessionId: indexSessionId,
+                    projectId,
                     type: 'turn_assistant',
                     turnId: i,
                     source: 'chat',
@@ -173,12 +180,12 @@ describe('RLMEngine', () => {
             }
 
             // The 10th turn should trigger an index snapshot
-            const result = await engine.executeRun(sessionId, 'Query 10');
+            const result = await engine.executeRun(indexSessionId, projectId, 'Query 10');
 
             expect(result.indexSnapshotCreated).toBe(true);
 
             // Verify entry exists in DB
-            const entries = store.listEntries(sessionId, { type: 'index_v1' });
+            const entries = store.listEntries(indexSessionId, { type: 'index_v1' });
             expect(entries.length).toBe(1);
             expect(entries[0].meta.fromTurnId).toBe(1);
             expect(entries[0].meta.toTurnId).toBe(10);
@@ -187,12 +194,13 @@ describe('RLMEngine', () => {
         it('should trigger compaction when context exceeds 50k characters', async () => {
             const engine = getRLMEngine();
             const store = getContextStore();
-            const sessionId = 'compaction-test-session';
-            store.createSession(sessionId);
+            const compactionSessionId = 'compaction-test-session';
+            store.createSession(compactionSessionId, projectId);
 
             // Add a large entry (60k chars)
             await store.addEntry({
-                sessionId,
+                sessionId: compactionSessionId,
+                projectId,
                 type: 'turn_user',
                 turnId: 1,
                 source: 'chat',
@@ -204,7 +212,7 @@ describe('RLMEngine', () => {
                 }
             });
 
-            const result = await engine.executeRun(sessionId, 'Query after large context');
+            const result = await engine.executeRun(compactionSessionId, projectId, 'Query after large context');
 
             expect(result.compactionTriggered).toBe(true);
         });

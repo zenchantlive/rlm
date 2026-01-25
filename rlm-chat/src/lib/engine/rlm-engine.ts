@@ -592,9 +592,9 @@ export class RLMEngine {
      * Compact the context by summarizing old turns.
      * Takes the oldest 20 turns that haven't been summarized yet.
      */
-    private async compactContext(sessionId: string, runtime: ToolRuntime): Promise<void> {
+    private async compactContext(sessionId: string, projectId: string, runtime: ToolRuntime): Promise<void> {
         // Find segments that need compaction
-        const entries = this.contextStore.listEntries(sessionId, {
+        const compactionEntries = this.contextStore.listEntries(sessionId, {
             type: 'turn_user', // We use turn_user to identify turns
             limit: 200,
             newest_first: false // Oldest first
@@ -602,7 +602,7 @@ export class RLMEngine {
 
         // Filter out entries that are already superseded
         // Explicitly type validTurns to avoid 'never[]' inference
-        const validTurns: ContextEntry[] = entries.filter(e => !e.meta.supersededBy);
+        const validTurns: ContextEntry[] = compactionEntries.filter(e => !e.meta.supersededBy);
 
         if (validTurns.length < 20) {
             return; // Not enough turns to compact
@@ -635,6 +635,7 @@ export class RLMEngine {
         this.contextStore.runInTransaction(() => {
             const summaryEntry = this.contextStore.addEntrySync({
                 sessionId,
+                projectId,
                 type: 'summary',
                 source: 'compaction_engine',
                 text: summaryText,
@@ -688,17 +689,31 @@ export class RLMEngine {
             return { compacted: false };
         }
 
+        // Find a valid project ID from existing entries
+        const manualEntries = contextStore.listEntries(sessionId, {
+            type: 'turn_user',
+            limit: 1,
+            newest_first: true
+        });
+
+        if (manualEntries.length === 0) {
+            return { compacted: false };
+        }
+
+        const projectId = (manualEntries[0] as ContextEntry).projectId || 'default';
+
         // Create a budget-isolated tool runtime for compaction
         const compactionBudget = new Budget({ ...DEFAULT_BUDGET, maxSubcalls: 5 });
         const compactionRuntime = new ToolRuntime(
             contextStore,
             this.llmClient,
             compactionBudget,
-            { model: this.config.subModel, temperature: 0.3 }
+            { model: this.config.subModel, temperature: 0.3 },
+            { projectId, rootPath: '.' }
         );
 
         // Call private compaction logic
-        await this.compactContext(sessionId, compactionRuntime);
+        await this.compactContext(sessionId, projectId, compactionRuntime);
 
         // Find the summary entry we just created
         const entries = contextStore.listEntries(sessionId, {

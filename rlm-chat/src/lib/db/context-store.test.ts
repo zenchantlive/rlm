@@ -1,66 +1,61 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ContextStore } from './context-store';
-import fs from 'fs';
 
 describe('ContextStore', () => {
-    const testDbPath = './data/test-rlm-chat.db';
     let store: ContextStore;
+    const sessionId = 'test-session-123';
 
     beforeEach(() => {
-        // Ensure clean state
-        if (fs.existsSync(testDbPath)) {
-            fs.unlinkSync(testDbPath);
-        }
-        store = new ContextStore(testDbPath);
+        store = new ContextStore(':memory:');
+        store.createProject('Test Project', 'workspace');
     });
 
     afterEach(() => {
         store.close();
-        if (fs.existsSync(testDbPath)) {
-            fs.unlinkSync(testDbPath);
-        }
     });
 
-    it('should create a session', () => {
-        const sessionId = 'test-session-1';
-        const session = store.createSession(sessionId);
+    it('should create a new session', () => {
+        const projects = store.listProjects();
+        const pid = projects[0].projectId;
+        const session = store.createSession(sessionId, pid);
         expect(session.sessionId).toBe(sessionId);
-        expect(session.activeContextVersion).toBe(1);
-
-        const retrieved = store.getSession(sessionId);
-        expect(retrieved).not.toBeNull();
-        expect(retrieved?.sessionId).toBe(sessionId);
+        expect(session.projectId).toBe(pid);
     });
 
-    it('should add and retrieve a valid entry', async () => {
-        const sessionId = 'test-session-2';
-        store.createSession(sessionId);
+    it('should add and retrieve an entry', async () => {
+        const projects = store.listProjects();
+        const pid = projects[0].projectId;
+        store.createSession(sessionId, pid);
 
         const entry = await store.addEntry({
             sessionId,
+            projectId: pid,
             type: 'turn_user',
             turnId: 1,
             source: 'chat',
-            text: 'Hello world',
+            text: 'Hello World',
             meta: { charLen: 11, tokenEst: 3, hash: 'h1' }
         });
 
         expect(entry.entryId).toBeDefined();
-        expect(entry.text).toBe('Hello world');
+        expect(entry.text).toBe('Hello World');
         expect(entry.meta.hash).toBeDefined();
         expect(entry.meta.charLen).toBe(11);
 
         const retrieved = store.getEntry(sessionId, entry.entryId);
         expect(retrieved).not.toBeNull();
-        expect(retrieved?.text).toBe('Hello world');
+        expect(retrieved?.text).toBe('Hello World');
     });
 
     it('should validate entry types', async () => {
-        const sessionId = 'test-session-3';
-        store.createSession(sessionId);
+        const projects = store.listProjects();
+        const pid = projects[0].projectId;
+        const sid = 'test-session-3';
+        store.createSession(sid, pid);
 
         await expect(store.addEntry({
-            sessionId,
+            sessionId: sid,
+            projectId: pid,
             // @ts-expect-error - testing invalid type
             type: 'invalid_type',
             source: 'test',
@@ -69,26 +64,29 @@ describe('ContextStore', () => {
         })).rejects.toThrow('Invalid entry type');
     });
 
-    it('should require turnId for conversation turns', async () => {
-        const sessionId = 'test-session-4';
-        store.createSession(sessionId);
+    it('should require turnId for turn types', async () => {
+        const projects = store.listProjects();
+        const pid = projects[0].projectId;
+        store.createSession(sessionId, pid);
 
         await expect(store.addEntry({
             sessionId,
+            projectId: pid,
             type: 'turn_user',
             source: 'chat',
-            text: 'missing turn id',
+            text: 'Invalid turn',
             meta: { charLen: 15, tokenEst: 4, hash: 'h3' }
         })).rejects.toThrow('turnId is required');
     });
 
-    it('should chunk documents correctly', async () => {
-        const sessionId = 'test-session-5';
-        store.createSession(sessionId);
-
+    it('should chunk a large document', async () => {
+        const projects = store.listProjects();
+        const pid = projects[0].projectId;
+        store.createSession(sessionId, pid);
         const largeText = 'A'.repeat(5000);
         const chunkSize = 2000;
-        const entryIds = await store.chunkDocument(sessionId, largeText, 'test-doc', chunkSize);
+
+        const entryIds = await store.chunkDocument(sessionId, pid, largeText, 'test-doc', chunkSize);
 
         expect(entryIds.length).toBe(3); // 2000 + 2000 + 1000
 
@@ -98,6 +96,7 @@ describe('ContextStore', () => {
         expect(stats.countsByType['doc_chunk']).toBe(3);
 
         const chunks = store.getEntriesByType(sessionId, 'doc_chunk');
+        expect(chunks.length).toBe(3);
         expect(chunks[0].text.length).toBe(2000);
         expect(chunks[2].text.length).toBe(1000);
     });

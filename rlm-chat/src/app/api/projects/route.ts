@@ -1,43 +1,12 @@
-/**
- * Projects API Route
- *
- * POST /api/projects - Create a new project
- * GET /api/projects - List all projects
- */
-
 import { NextRequest, NextResponse } from "next/server";
-import { getContextStore } from "@/lib/db/context-store";
-import { validateString } from "@/lib/api/validation";
-import { mapToApiError } from "@/lib/api/errors";
+import { getContextStore, Project } from "@/lib/db/context-store";
 import { ApiResponse } from "@/lib/api/types";
 
-export async function POST(request: NextRequest): Promise<NextResponse<ApiResponse<any>>> {
-    try {
-        const body = await request.json().catch(() => ({}));
+// ============================================================================
+// GET /api/projects - List all projects
+// ============================================================================
 
-        const name = validateString(body.name, 1, 100, "name");
-        const rootPath = validateString(body.rootPath, 1, 255, "rootPath");
-
-        const store = getContextStore();
-        const project = store.createProject(name, rootPath);
-
-        return NextResponse.json(
-            {
-                success: true,
-                data: project,
-            },
-            { status: 201 }
-        );
-    } catch (error) {
-        const apiError = mapToApiError(error, "Failed to create project");
-        return NextResponse.json(
-            { success: false, error: apiError },
-            { status: 500 }
-        );
-    }
-}
-
-export async function GET(): Promise<NextResponse<ApiResponse<any[]>>> {
+export async function GET(): Promise<NextResponse<ApiResponse<Project[]>>> {
     try {
         const store = getContextStore();
         const projects = store.listProjects();
@@ -47,9 +16,41 @@ export async function GET(): Promise<NextResponse<ApiResponse<any[]>>> {
             data: projects,
         });
     } catch (error) {
-        const apiError = mapToApiError(error, "Failed to list projects");
+        console.error("[GET /api/projects]", error);
         return NextResponse.json(
-            { success: false, error: apiError },
+            { success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to list projects' } },
+            { status: 500 }
+        );
+    }
+}
+
+// ============================================================================
+// POST /api/projects - Create a new project
+// ============================================================================
+
+export async function POST(request: NextRequest): Promise<NextResponse<ApiResponse<Project>>> {
+    try {
+        const body = await request.json();
+        const { name, rootPath } = body;
+
+        if (!name || !rootPath) {
+            return NextResponse.json(
+                { success: false, error: { code: 'VALIDATION_ERROR', message: 'Name and rootPath are required' } },
+                { status: 400 }
+            );
+        }
+
+        const store = getContextStore();
+        const project = store.createProject(name, rootPath);
+
+        return NextResponse.json({
+            success: true,
+            data: project,
+        });
+    } catch (error) {
+        console.error("[POST /api/projects]", error);
+        return NextResponse.json(
+            { success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to create project' } },
             { status: 500 }
         );
     }

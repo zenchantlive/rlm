@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderPosts() {
         postsList.innerHTML = '';
-        posts.slice().reverse().forEach((post, index) => {
+        posts.slice().reverse().forEach((post) => {
             const postElement = document.createElement('div');
             postElement.className = 'post';
             postElement.innerHTML = `

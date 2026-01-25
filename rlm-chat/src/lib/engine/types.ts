@@ -29,6 +29,8 @@ export interface RLMEngineConfig {
 export interface RLMOperation {
     // The tool/operation name (e.g., 'search_terms', 'llm_query')
     type: string;
+    // The project this operation is scoped to
+    projectId?: string;
     // Parameters passed to the operation
     params: Record<string, string | number | boolean | undefined>;
     // Result of the operation (if completed)
@@ -53,6 +55,8 @@ export interface RLMRun {
     runId: string;
     // Session this run belongs to
     sessionId: string;
+    // Project this run belongs to
+    projectId: string;
     // Original user query
     query: string;
     // All operations executed during this run

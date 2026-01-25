@@ -3,9 +3,23 @@
 import { useState } from 'react';
 import { RefreshCw, ExternalLink } from 'lucide-react';
 
-export function PreviewPanel({ entryFile = 'index.html' }: { entryFile?: string }) {
+export function PreviewPanel({ 
+  projectId,
+  entryFile = 'index.html' 
+}: { 
+  projectId: string | null;
+  entryFile?: string 
+}) {
   const [key, setKey] = useState(0); // Force refresh
-  const url = `/api/sandbox/${entryFile}`;
+  const url = projectId ? `/api/sandbox/${projectId}/${entryFile}` : '';
+
+  if (!projectId) {
+    return (
+      <div className="flex flex-col h-full bg-slate-900 border-l border-neutral-800 items-center justify-center text-slate-500 font-mono text-xs">
+        Select a project to enable preview
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full bg-white border-l border-neutral-800">

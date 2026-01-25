@@ -40,9 +40,10 @@ async function runTest() {
         })
     };
 
-    const runtime = new ToolRuntime(store, mockLLM, mockBudget, { model: 'test', provider: 'openai' });
-
     try {
+        const project = store.createProject('Diff Test Project', '.');
+        const runtime = new ToolRuntime(store, mockLLM, mockBudget, { model: 'test', provider: 'openai' }, { projectId: project.projectId, rootPath: project.rootPath });
+
         const testFile = 'test-file.txt';
         const workspaceDir = path.resolve(process.cwd(), 'workspace');
         // Clean up previous test artifacts
@@ -50,7 +51,7 @@ async function runTest() {
         await fs.mkdir(workspaceDir, { recursive: true });
         
         // Create the session first!
-        store.createSession(sessionId);
+        store.createSession(sessionId, project.projectId);
         
         // 1. Create a new file
         console.log('Step 1: Creating new file...');

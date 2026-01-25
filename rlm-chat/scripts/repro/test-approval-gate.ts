@@ -12,7 +12,8 @@ async function testGating() {
     const sessionId = 'test-gate-' + Date.now();
 
     try {
-        store.createSession(sessionId);
+        const project = store.createProject('Gate Test Project', 'workspace');
+        store.createSession(sessionId, project.projectId);
         
         const workspaceDir = path.resolve(process.cwd(), 'workspace');
         await fs.mkdir(path.join(workspaceDir, 'specs'), { recursive: true });
@@ -25,7 +26,7 @@ async function testGating() {
         console.log('Step 1: Running a query that should trigger a spec write...');
         const query = "Please create a specification for a new calculator app in specs/calculator.md";
         
-        const result = await engine.executeRun(sessionId, query);
+        const result = await engine.executeRun(sessionId, project.projectId, query);
         
         console.log('Run Status:', result.run.status);
         

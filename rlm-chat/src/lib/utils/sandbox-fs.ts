@@ -1,4 +1,4 @@
-import { resolve, sep, join } from 'path';
+import { resolve, sep } from 'path';
 
 /**
  * Sandbox FS Utility

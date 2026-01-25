@@ -371,7 +371,10 @@ export default function Home() {
                   )}
                 </div>
                 <div className="w-[400px] flex-shrink-0">
-                  <PreviewPanel entryFile="index.html" />
+                  <PreviewPanel 
+                    projectId={projects.currentProject?.projectId || null}
+                    entryFile="index.html" 
+                  />
                 </div>
               </div>
             )}

@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getApiClient } from '@/lib/api/client';
 import type { SessionState, ContextState, ProjectState, Project } from '@/lib/api/frontend-types';
+import type { SessionResponse, Project as ProjectApi } from '@/lib/api/types';
 
 interface UseSessionReturn {
     // Session state
@@ -60,13 +61,17 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
             setProjects(prev => ({ ...prev, isLoading: true }));
             const response = await apiClient.listProjects();
             if (response.success && response.data) {
+                const projectsData = (response.data as ProjectApi[]).map(p => ({
+                    ...p,
+                    createdAt: new Date(p.createdAt)
+                }));
                 setProjects({
-                    projects: response.data as Project[],
-                    currentProject: null,
+                    projects: projectsData as Project[],
+                    currentProject: null, // Will be set by selection logic
                     isLoading: false,
                     error: null
                 });
-                return response.data;
+                return projectsData;
             }
             throw new Error(response.error?.message || 'Failed to list projects');
         } catch (err) {
@@ -105,12 +110,14 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
     const fetchSession = useCallback(async (sessionId: string) => {
         try {
             setSession(prev => ({ ...prev, isLoading: true, error: null }));
+
             const response = await apiClient.getSession(sessionId);
+
             if (response.success && response.data) {
-                const sessionData = response.data;
+                const sessionData = response.data as SessionResponse;
                 setSession({
                     sessionId,
-                    projectId: (sessionData as any).projectId,
+                    projectId: sessionData.projectId,
                     createdAt: new Date(sessionData.createdAt),
                     isInitialized: true,
                     isLoading: false,
@@ -146,7 +153,11 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
             const response = await apiClient.createProject(name, rootPath);
             if (response.success && response.data) {
                 await fetchProjects();
-                return response.data as Project;
+                const projectData = response.data as ProjectApi;
+                return {
+                    ...projectData,
+                    createdAt: new Date(projectData.createdAt)
+                } as Project;
             }
             return null;
         } catch {
@@ -165,19 +176,19 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
             setSession(prev => ({ ...prev, isLoading: true, error: null }));
             const response = await apiClient.createSession(targetProjectId);
             if (response.success && response.data) {
-                const newSessionId = response.data.sessionId;
+                const sessionData = response.data as SessionResponse;
                 setSession({
-                    sessionId: newSessionId,
-                    projectId: response.data.projectId,
-                    createdAt: new Date(response.data.createdAt),
+                    sessionId: sessionData.sessionId,
+                    projectId: sessionData.projectId,
+                    createdAt: new Date(sessionData.createdAt),
                     isInitialized: true,
                     isLoading: false,
                     error: null,
                 });
                 if (typeof window !== 'undefined') {
-                    localStorage.setItem('rlm_session_id', newSessionId);
+                    localStorage.setItem('rlm_session_id', sessionData.sessionId);
                 }
-                await fetchStats(newSessionId);
+                await fetchStats(sessionData.sessionId);
             } else {
                 setSession(prev => ({
                     ...prev,
@@ -249,7 +260,8 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
 
     useEffect(() => {
         const init = async () => {
-            const existingProjects = await fetchProjects();
+            await fetchProjects();
+            
             if (initialSessionId) {
                 await fetchSession(initialSessionId);
             } else if (typeof window !== 'undefined') {

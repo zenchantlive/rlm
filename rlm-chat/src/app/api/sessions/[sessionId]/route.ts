@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionManager } from "@/lib/engine/session-manager";
+import { getContextStore } from "@/lib/db/context-store";
 import { validateUUID } from "@/lib/api/validation";
 import { mapToApiError, sessionNotFound } from "@/lib/api/errors";
 import { ApiResponse, SessionResponse, ContextStatsResponse } from "@/lib/api/types";
@@ -25,10 +26,10 @@ export async function GET(
         // Validate sessionId
         validateUUID(sessionId, "sessionId");
 
-        const sessionManager = getSessionManager();
+        const store = getContextStore();
 
-        // Get session
-        const session = sessionManager.getSession(sessionId);
+        // Check if session exists
+        const session = store.getSession(sessionId);
         if (!session) {
             return NextResponse.json(
                 { success: false, error: sessionNotFound(sessionId) },
@@ -36,20 +37,16 @@ export async function GET(
             );
         }
 
-        // Get cached stats
-        const stats = sessionManager.getSessionStats(sessionId);
-        if (!stats) {
-            return NextResponse.json(
-                { success: false, error: sessionNotFound(sessionId) },
-                { status: 404 }
-            );
-        }
+        // Get stats
+        const stats = store.getStats(sessionId);
 
         return NextResponse.json({
             success: true,
             data: {
-                sessionId: session.sessionId,
-                createdAt: session.createdAt,
+                sessionId,
+                projectId: session.projectId,
+                createdAt: new Date(session.createdAt).toISOString(),
+                lastActive: new Date(session.createdAt).toISOString(), 
                 activeContextVersion: session.activeContextVersion,
                 stats: {
                     totalChars: stats.totalChars,

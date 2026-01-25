@@ -33,7 +33,8 @@ describe('Hardening Verification', () => {
             fs.unlinkSync(TEST_DB_PATH);
         }
 
-        getContextStore(TEST_DB_PATH);
+        const store = getContextStore(TEST_DB_PATH);
+        store.createProject('Hardening Project', '.');
     });
 
     afterEach(() => {
@@ -52,13 +53,16 @@ describe('Hardening Verification', () => {
         it('should actually create a summary and supersede old entries', async () => {
             const engine = getRLMEngine();
             const store = getContextStore();
+            const projects = store.listProjects();
+            const pid = projects[0].projectId;
             const sessionId = 'real-compaction-test';
-            store.createSession(sessionId);
+            store.createSession(sessionId, pid);
 
             // Add 25 turns (we compact in blocks of 20)
             for (let i = 1; i <= 25; i++) {
                 store.addEntrySync({
                     sessionId,
+                    projectId: pid,
                     type: 'turn_user',
                     turnId: i,
                     source: 'chat',
@@ -67,6 +71,7 @@ describe('Hardening Verification', () => {
                 });
                 store.addEntrySync({
                     sessionId,
+                    projectId: pid,
                     type: 'turn_assistant',
                     turnId: i,
                     source: 'chat',
@@ -78,6 +83,7 @@ describe('Hardening Verification', () => {
             // Manually trigger compaction by making context large
             store.addEntrySync({
                 sessionId,
+                projectId: pid,
                 type: 'turn_user',
                 turnId: 26,
                 source: 'chat',
@@ -85,7 +91,7 @@ describe('Hardening Verification', () => {
                 meta: { charLen: 60000, tokenEst: 15000, hash: 'large' }
             });
 
-            const result = await engine.executeRun(sessionId, 'Trigger compaction');
+            const result = await engine.executeRun(sessionId, pid, 'Trigger compaction');
             expect(result.compactionTriggered).toBe(true);
 
             // Verify a summary entry exists
@@ -108,12 +114,15 @@ describe('Hardening Verification', () => {
         it('should cascade delete context_entries and run_traces', async () => {
             const manager = getSessionManager();
             const store = getContextStore();
+            const projects = store.listProjects();
+            const pid = projects[0].projectId;
             const sessionId = 'cascade-test';
-            manager.createSession(sessionId);
+            manager.createSession(pid, sessionId);
 
             // Add entries
             store.addEntrySync({
                 sessionId,
+                projectId: pid,
                 type: 'turn_user',
                 turnId: 1,
                 source: 'chat',
@@ -123,7 +132,7 @@ describe('Hardening Verification', () => {
 
             // Run a run to create a trace
             const engine = getRLMEngine();
-            await engine.executeRun(sessionId, 'Test query');
+            await engine.executeRun(sessionId, pid, 'Test query');
 
             // Verify they exist
             expect(store.listEntries(sessionId).length).toBeGreaterThan(0);
@@ -149,15 +158,17 @@ describe('Hardening Verification', () => {
     describe('LRU Cache', () => {
         it('should evict oldest session stats when limit is reached', () => {
             const manager = getSessionManager();
+            const store = getContextStore();
+            const projects = store.listProjects();
+            const pid = projects[0].projectId;
 
             // Create 105 sessions (limit is 100)
             for (let i = 1; i <= 105; i++) {
                 const sid = `session-${i}`;
-                manager.createSession(sid);
+                manager.createSession(pid, sid);
                 manager.getSessionStats(sid); // This caches it
             }
 
-            const store = getContextStore();
             const spy = vi.spyOn(store, 'getStats');
 
             // Access session-105 (should be in cache)

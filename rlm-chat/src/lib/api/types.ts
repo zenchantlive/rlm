@@ -64,10 +64,18 @@ export interface ApiError {
     requestId: string;
 }
 
+export interface Project {
+    projectId: string;
+    name: string;
+    rootPath: string;
+    createdAt: string;
+}
+
 export interface SessionResponse {
     sessionId: string;
+    projectId: string;
     createdAt: string;
-    activeContextVersion: number;
+    lastActive: string;
 }
 
 export interface SessionListResponse {

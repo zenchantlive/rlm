@@ -20,6 +20,7 @@ import type {
     UploadContextRequest,
     CompactContextRequest,
     ListEntriesQuery,
+    Project,
 } from './types';
 import { ApiError, ErrorCodes } from './errors';
 
@@ -381,7 +382,7 @@ export class ApiClient {
             };
         }
 
-        return response as ApiResponse<TraceSummary[]>;
+        return response as unknown as ApiResponse<TraceSummary[]>;
     }
 
     /**

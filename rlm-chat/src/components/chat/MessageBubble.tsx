@@ -130,8 +130,8 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
                                     <span>Tool Call: {toolCall.name}</span>
                                     {hasStats && (
                                         <div className="flex gap-2">
-                                            <span className="text-emerald-500">+{res.additions}</span>
-                                            <span className="text-rose-500">-{res.deletions}</span>
+                                            <span className="text-emerald-500">+{res.additions as number}</span>
+                                            <span className="text-rose-500">-{res.deletions as number}</span>
                                         </div>
                                     )}
                                 </div>

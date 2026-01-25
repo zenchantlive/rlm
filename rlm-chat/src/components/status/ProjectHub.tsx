@@ -12,10 +12,10 @@ import type { BudgetProgress, OperationState } from '@/lib/api/frontend-types';
 import type { RunTrace } from '@/lib/api/types';
 import { Card, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { StatusDot, Badge } from '../ui/Badge';
+import { StatusDot } from '../ui/Badge';
 import { BudgetDisplay } from './BudgetDisplay';
 import { OperationFeed } from './OperationFeed';
-import { CheckCircle2, AlertCircle, Play, Edit3, ListTodo, Circle, CheckCircle } from 'lucide-react';
+import { AlertCircle, Play, Edit3, ListTodo, Circle, CheckCircle } from 'lucide-react';
 import { useFile } from '@/hooks/useFile';
 import { MarkdownChecklist, ChecklistItem } from '@/lib/utils/markdown-checklist';
 
@@ -93,7 +93,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                 setRawTodo(content);
                 setTodoItems(MarkdownChecklist.parse(content));
             }
-        } catch (err) {
+        } catch {
             // File might not exist yet, which is fine
             setTodoItems([]);
         }
@@ -101,7 +101,10 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
 
     // Initial load and periodic refresh
     useEffect(() => {
-        refreshTodo();
+        const fetchItems = async () => {
+            await refreshTodo();
+        };
+        fetchItems();
         const interval = setInterval(refreshTodo, 5000); // Poll every 5s
         return () => clearInterval(interval);
     }, [refreshTodo]);
