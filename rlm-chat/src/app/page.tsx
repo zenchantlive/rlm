@@ -11,6 +11,7 @@ import { useSession } from '@/hooks/useSession';
 import { useChat } from '@/hooks/useChat';
 import { useTrace } from '@/hooks/useTrace';
 import { SimpleEditor } from '@/components/workspace/SimpleEditor';
+import { FileTree } from '@/components/workspace/FileTree';
 import type { OperationState } from '@/lib/api/frontend-types';
 
 type TabType = 'chat' | 'context' | 'traces' | 'workspace';
@@ -55,6 +56,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('chat');
   const [showDeveloperMode, setShowDeveloperMode] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
 
   // Initialize session on mount
   useEffect(() => {
@@ -290,8 +292,22 @@ export default function Home() {
             )}
 
             {activeTab === 'workspace' && (
-              <div className="flex-1 p-4">
-                <SimpleEditor initialPath="package.json" />
+              <div className="flex h-full">
+                <div className="w-64 flex-shrink-0 border-r border-slate-700/50">
+                  <FileTree 
+                    onSelect={setSelectedFile} 
+                    selectedPath={selectedFile} 
+                  />
+                </div>
+                <div className="flex-1 p-4 bg-[#0A0A0A]">
+                  {selectedFile ? (
+                    <SimpleEditor initialPath={selectedFile} />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-neutral-500 font-mono text-sm">
+                      Select a file to edit
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </ErrorBoundary>

@@ -126,10 +126,12 @@ export class ContextStore {
     private db: Database.Database;
 
     constructor(dbPath: string = './data/rlm-chat.db') {
-        // Ensure data directory exists
-        const dataDir = path.dirname(dbPath);
-        if (!fs.existsSync(dataDir)) {
-            fs.mkdirSync(dataDir, { recursive: true });
+        // Ensure data directory exists (skip for in-memory DB)
+        if (dbPath !== ':memory:') {
+            const dataDir = path.dirname(dbPath);
+            if (!fs.existsSync(dataDir)) {
+                fs.mkdirSync(dataDir, { recursive: true });
+            }
         }
 
         this.db = new Database(dbPath);

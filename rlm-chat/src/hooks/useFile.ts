@@ -37,5 +37,17 @@ export function useFile() {
     }
   }, []);
 
-  return { loadFile, saveFile, isSaving, isLoading };
+  const listFiles = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/files?action=list');
+      if (!res.ok) throw new Error('Failed to list files');
+      const data = await res.json();
+      return data.files as string[];
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  return { loadFile, saveFile, listFiles, isSaving, isLoading };
 }

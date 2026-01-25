@@ -50,6 +50,22 @@ describe('Files API (Tracer Bullet)', () => {
     expect(body.error).toContain('Invalid path');
   });
 
+  it('should list files recursively', async () => {
+    const req = new Request('http://localhost/api/files?action=list', {
+      method: 'GET',
+    });
+
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    
+    const body = await res.json();
+    expect(Array.isArray(body.files)).toBe(true);
+    expect(body.files).toContain('package.json');
+    // Should verify it found the test file too
+    // Note: readdir might return paths with backslashes on Windows, we should handle normalization if needed
+    // But 'package.json' is at root so it should be fine.
+  });
+
   afterAll(async () => {
     try { await unlink(fullPath); } catch {}
   });
