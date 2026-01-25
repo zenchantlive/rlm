@@ -443,6 +443,19 @@ export class RLMEngine {
                     args.path as string | undefined
                 );
 
+            case 'read_file':
+                return toolRuntime.read_file(
+                    sessionId,
+                    args.path as string
+                );
+
+            case 'write_file':
+                return toolRuntime.write_file(
+                    sessionId,
+                    args.path as string,
+                    args.content as string
+                );
+
             default:
                 throw new Error(`Unknown tool: ${toolName}`);
         }

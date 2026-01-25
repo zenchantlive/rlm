@@ -1,5 +1,6 @@
-import { readdir } from 'fs/promises';
+import { readdir, readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
+import crypto from 'crypto';
 import { ContextStore } from '../db/context-store';
 import { SearchService } from '../search/search-service';
 import { LLMClient, LLMConfig } from '../llm/types';
@@ -195,6 +196,93 @@ export class ToolRuntime {
             return { files };
         } catch (error) {
             console.error(`[RLM TOOL] list_files error:`, error);
+            return { error: error instanceof Error ? error.message : 'Unknown error' };
+        }
+    }
+
+    async read_file(sessionId: string, path: string) {
+        try {
+            const root = process.cwd();
+            const fullPath = join(root, path);
+            
+            if (!fullPath.startsWith(root)) {
+                return { error: 'Access denied: Path must be within project root' };
+            }
+
+            const content = await readFile(fullPath, 'utf-8');
+            
+            // Store in context for infinite memory
+            const entry = await this.contextStore.addEntry({
+                sessionId,
+                type: 'doc_chunk',
+                source: 'tool_runtime',
+                text: content,
+                meta: { 
+                    path, 
+                    source: 'read_file', 
+                    charLen: content.length,
+                    tokenEst: Math.ceil(content.length / 4),
+                    hash: crypto.createHash('sha256').update(content).digest('hex').slice(0, 16)
+                }
+            });
+
+            // Budget tracking
+            this.budget.recordSubcall(0, content.length); 
+
+            // Hybrid Return Strategy
+            if (content.length > 2000) {
+                console.log(`[RLM TOOL] read_file("${path}") → Stored large content (ID: ${entry.entryId})`);
+                return { 
+                    status: "stored_large", 
+                    entryId: entry.entryId, 
+                    message: `Content (${content.length} chars) stored. Use 'get_entry' with ID "${entry.entryId}" to read specific parts.`
+                };
+            }
+            
+            console.log(`[RLM TOOL] read_file("${path}") → Returned content`);
+            return { 
+                status: "read", 
+                content, 
+                entryId: entry.entryId 
+            };
+        } catch (error) {
+            console.error(`[RLM TOOL] read_file error:`, error);
+            return { error: error instanceof Error ? error.message : 'Unknown error' };
+        }
+    }
+
+    async write_file(sessionId: string, path: string, content: string) {
+        try {
+            const root = process.cwd();
+            const fullPath = join(root, path);
+            
+            if (!fullPath.startsWith(root)) {
+                return { error: 'Access denied: Path must be within project root' };
+            }
+
+            await writeFile(fullPath, content, 'utf-8');
+            
+            // Store meta-entry for history
+            const metaText = `Wrote file ${path} (${content.length} chars)`;
+            await this.contextStore.addEntry({
+                sessionId,
+                type: 'system_meta',
+                source: 'tool_runtime',
+                text: metaText,
+                meta: { 
+                    path, 
+                    operation: 'write_file',
+                    charLen: metaText.length,
+                    tokenEst: Math.ceil(metaText.length / 4),
+                    hash: crypto.createHash('sha256').update(metaText).digest('hex').slice(0, 16)
+                }
+            });
+
+            this.budget.recordSubcall(content.length, 0);
+            console.log(`[RLM TOOL] write_file("${path}") → Success`);
+            return { success: true, path };
+        } catch (error) {
+            console.error(`[RLM TOOL] write_file error:`, error);
             return { error: error instanceof Error ? error.message : 'Unknown error' };
         }
     }

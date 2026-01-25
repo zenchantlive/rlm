@@ -109,5 +109,28 @@ export const REPL_TOOLS: ToolDefinition[] = [
                 path: { type: 'string', description: 'Relative path to list (default: ".")' }
             }
         }
+    },
+    {
+        name: 'read_file',
+        description: 'Read a file. If small, returns content. If large (>2000 chars), stores in context and returns entryId.',
+        parameters: {
+            type: 'object',
+            properties: {
+                path: { type: 'string', description: 'Relative path to the file.' }
+            },
+            required: ['path']
+        }
+    },
+    {
+        name: 'write_file',
+        description: 'Write content to a file. Overwrites existing content. Creates a context entry for history.',
+        parameters: {
+            type: 'object',
+            properties: {
+                path: { type: 'string', description: 'Relative path to the file.' },
+                content: { type: 'string', description: 'The full content to write.' }
+            },
+            required: ['path', 'content']
+        }
     }
 ];
