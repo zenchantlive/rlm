@@ -716,14 +716,14 @@ export class RLMEngine {
         await this.compactContext(sessionId, projectId, compactionRuntime);
 
         // Find the summary entry we just created
-        const entries = contextStore.listEntries(sessionId, {
+        const summaryEntries = contextStore.listEntries(sessionId, {
             type: 'summary',
             limit: 1,
             newest_first: true
         });
 
-        if (entries.length > 0) {
-            const summary = entries[0];
+        if (summaryEntries.length > 0) {
+            const summary = summaryEntries[0];
             return {
                 compacted: true,
                 summaryEntryId: summary.entryId,
