@@ -33,3 +33,8 @@ The RLM (Recursive Language Model) Chat System is designed to handle unlimited c
 ### 4. Deterministic Ranking
 - Search uses a stable scoring algorithm: `+3 match, +2 multiple, +recency bonus`.
 - Tie-breaks are stable via `turnId` and `entryId`.
+
+### 5. Strict Sandbox Isolation
+- All agent-driven file operations (Read/Write/List) are restricted to the `./workspace/` directory.
+- Prevents the agent from modifying the host application or accessing sensitive source code.
+- Ensures a clear boundary between the "Generator" and the "Generated".

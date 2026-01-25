@@ -183,12 +183,12 @@ export class ToolRuntime {
 
     async list_files(sessionId: string, path: string = '.') {
         try {
-            const root = process.cwd();
+            const root = join(process.cwd(), 'workspace');
             const fullPath = join(root, path);
             
             // Basic security check to prevent directory traversal
             if (!fullPath.startsWith(root)) {
-                return { error: 'Access denied: Path must be within project root' };
+                return { error: 'Access denied: Path must be within sandbox root (./workspace)' };
             }
 
             const files = await readdir(fullPath);
@@ -202,11 +202,11 @@ export class ToolRuntime {
 
     async read_file(sessionId: string, path: string) {
         try {
-            const root = process.cwd();
+            const root = join(process.cwd(), 'workspace');
             const fullPath = join(root, path);
             
             if (!fullPath.startsWith(root)) {
-                return { error: 'Access denied: Path must be within project root' };
+                return { error: 'Access denied: Path must be within sandbox root (./workspace)' };
             }
 
             const content = await readFile(fullPath, 'utf-8');
@@ -253,11 +253,11 @@ export class ToolRuntime {
 
     async write_file(sessionId: string, path: string, content: string) {
         try {
-            const root = process.cwd();
+            const root = join(process.cwd(), 'workspace');
             const fullPath = join(root, path);
             
             if (!fullPath.startsWith(root)) {
-                return { error: 'Access denied: Path must be within project root' };
+                return { error: 'Access denied: Path must be within sandbox root (./workspace)' };
             }
 
             await writeFile(fullPath, content, 'utf-8');

@@ -4,96 +4,79 @@
 **Phase 1: Core Backend Functions** - Complete
 **Phase 2: RLM Engine & Orchestration** - Complete
 **Phase 3: API Routes** - Complete
-**Phase 4: Frontend UI** - Complete (with gaps below)
-**Phase 5: Integration** - In Progress
+**Phase 4: Frontend UI** - Complete
+**Phase 5: Integration & Workspace** - In Progress (Tracer Bullets 1-4 Complete)
 
-## Session: 2026-01-22/23 - Debugging & Fixes
+## Session: 2026-01-24 - Workspace & Autonomous Tools
 
-### What Was Fixed
+### What Was Fixed / Implemented
 
-1. **401 API Key Error** - User had invalid/old OpenRouter API key
+1. **Infinite Loop in Editor**
+   - Root Cause: `loadFile` function in `useFile` hook was re-created on every render, triggering `useEffect` in `SimpleEditor`.
+   - Fix: Wrapped `loadFile` and `saveFile` in `useCallback`.
 
-2. **Empty Chat Responses** - SSE `final_answer` event only sent `answerLength`, not actual answer
-   - Fixed: `route.ts` now sends `answer` field
-   - Fixed: `useChat.ts` `onFinalAnswer` handler updates message content
+2. **Autonomous FS Tools**
+   - Implemented `read_file` and `write_file` in `ToolRuntime`.
+   - Integrated with RLM Context Store: Read files are stored as `doc_chunk` entries; Writes are logged as `system_meta`.
+   - Result: Agent can now read, reason, and act autonomously.
 
-3. **Tool Parameter Mismatch (ROOT CAUSE of infinite loop)**
-   - `rlm-engine.ts` used snake_case (`args.entry_id`) but tool definitions use camelCase (`entryId`)
-   - Fixed: Updated `dispatchToolCall` to use correct parameter names
-   - Fixed: Added validation in `tool-runtime.ts` for invalid entryIds
+3. **Workspace UI (Tracer 1 & 4)**
+   - Integrated Monaco Editor for file editing.
+   - Implemented Recursive File Tree Sidebar for navigation.
+   - Added "Pulse" animations to Chat to visualize tool activity.
 
-4. **Endless Message Re-submission**
-   - POST `/chat` returned SSE stream but client expected JSON (10s timeout)
-   - Fixed: POST now returns JSON immediately, runs engine in background
-   - Events broadcast only to GET SSE subscribers
-
-5. **Compaction Disabled** - Pure RLM doesn't need pre-computed summaries
-   - Set `compactionTriggered = false` in `rlm-engine.ts`
-
-6. **File Upload Regex** - Didn't allow dots in filenames
-   - Fixed: `SOURCE_REGEX = /^[a-zA-Z0-9_\-. ()[\]]+$/`
+4. **Sandbox Enforcement (Critical Safety)**
+   - Root Cause: Agent overwritten `src/app/page.tsx` during a demo request.
+   - Decision: Restricted all file operations to `./workspace/` subdirectory.
+   - Implementation: API and Runtime now hard-root to the sandbox.
 
 ### Current Architecture
 
 ```
-Message Storage:
-- User queries -> context_store as `turn_user` entries
-- Assistant responses -> context_store as `turn_assistant` entries
-- Uploaded files -> context_store as `doc_chunk` entries
-- All persisted in SQLite: data/rlm-chat.db
+File Operations:
+- Sandbox Root -> rlm-chat/workspace/
+- Tools (read_file, write_file, list_files) -> Restricted to Sandbox.
+- UI Explorer -> Displays Sandbox contents ONLY.
 
-Frontend State:
-- useChat.messages[] -> EPHEMERAL (in-memory, lost on refresh)
-- No history loading from context store yet
+Message Storage:
+- SQLite: data/rlm-chat.db (Context entries + Run traces)
 ```
 
 ### What's Still Missing
 
-1. **Chat History Persistence on Frontend**
-   - Messages array in `useChat` is ephemeral
-   - Need: Load `turn_user`/`turn_assistant` entries on session init
-   - API exists: `GET /api/sessions/[sessionId]/context/entries`
+1. **Live Preview (Tracer 5)**
+   - Need: Iframe panel to render HTML/Apps built in the workspace.
 
-2. **Session Deletion** - Returns `false` always (placeholder)
+2. **Shell Execution Tool**
+   - Need: `run_command` tool for `npm install`, `test`, etc.
 
-3. **Transaction Safety** - Async ops in sync transaction boundary
+3. **Chat History Loading**
+   - Status: API exists, but `useChat` still initializes with empty array.
 
 ### Key Files Modified This Session
 
 | File | Change |
 |------|--------|
-| `src/lib/engine/rlm-engine.ts` | Fixed parameter names, disabled compaction, added logging |
-| `src/app/api/sessions/[sessionId]/chat/route.ts` | Fixed SSE to send answer, POST returns JSON |
-| `src/hooks/useChat.ts` | Fixed onFinalAnswer handler |
-| `src/hooks/useSSE.ts` | Added 'complete' event handling |
-| `src/lib/api/types.ts` | Added 'complete' to SSEEventType |
-| `src/lib/runtime/tool-runtime.ts` | Added entryId validation, logging |
-| `src/lib/agent/prompts.ts` | Better tool usage guidance |
-| `src/lib/agent/tools.ts` | Clarified entryId requirements |
-| `src/app/api/sessions/[sessionId]/context/upload/route.ts` | Fixed filename regex |
+| `src/hooks/useFile.ts` | Added stable callbacks, fixed infinite loop |
+| `src/app/api/files/route.ts` | Added recursive listing, enforced sandbox root |
+| `src/lib/runtime/tool-runtime.ts` | Integrated FS tools with RLM Context/Budget |
+| `src/lib/agent/prompts.ts` | Added safety rules and workspace guidance |
+| `src/components/workspace/*` | New FileTree and SimpleEditor components |
 
 ## Next Actions
 
-1. **Load chat history on frontend** - Fetch `turn_user`/`turn_assistant` from context store on session init
-2. Test the current fixes work end-to-end
-3. Implement session deletion
+1. **Implement Live Preview (Tracer 5)** - Add Iframe panel pointed to sandbox assets.
+2. **Implement Shell Tool** - Carefully enable `exec` within sandbox.
+3. **Load chat history on frontend** - Finalize persistence.
 
 ## Commands
 
 ```bash
 cd rlm-chat
-npm rebuild better-sqlite3  # After switching WSL<->PowerShell
-npx next dev --port 3000    # Start dev server (use Node, NOT bun)
-./node_modules/.bin/vitest.exe run  # Run tests on Windows
+npx tsx test-rlm-fs.ts      # Verify RLM + FS loop (requires .env.local)
+npx vitest run route.test.ts # Verify File API logic
 ```
-
-## Context to Remember
-
-- **DO NOT use `bun run dev`** - Bun doesn't support better-sqlite3
-- Messages persist in SQLite but frontend doesn't load them yet
-- SSE: GET connection receives events, POST just triggers run
-- Tool IDs use camelCase (entryId, maxChars), not snake_case
 
 ---
 
-**Last Updated:** 2026-01-23T07:15:00Z
+**Last Updated:** 2026-01-24T23:59:00Z
