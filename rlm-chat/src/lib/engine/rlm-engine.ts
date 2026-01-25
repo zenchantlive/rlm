@@ -103,38 +103,43 @@ export class RLMEngine {
             onProgress?: RunProgressCallback;
         }
     ): Promise<RLMRunResult> {
-        const run = this.initializeRun(sessionId, projectId, query);
-        
-        // Fetch project details for ToolRuntime
-        const project = this.contextStore.getProject(projectId);
-        if (!project) {
-            throw new Error(`Project not found: ${projectId}`);
-        }
-
-        const cancellationToken = options?.cancellationToken ?? new CancellationToken(
-            this.config.defaultBudget.maxRuntimeMs
-        );
         const onProgress = options?.onProgress;
-
-        // Create budget tracker
-        const budget = new Budget(run.budget);
-
-        // Create tool runtime with project scoping
-        const toolRuntime = new ToolRuntime(
-            this.contextStore,
-            this.llmClient,
-            budget,
-            { model: this.config.subModel, temperature: 0.5 },
-            { projectId: project.projectId, rootPath: project.rootPath }
-        );
-
-        // Emit run started event
-        onProgress?.({
-            type: 'run_started',
-            data: { runId: run.runId, query }
-        });
+        let run: RLMRun | undefined;
+        let budget: Budget | undefined;
+        let cancellationToken: CancellationToken | undefined;
 
         try {
+            // 1. Resolve Project (Safely inside try)
+            const project = this.contextStore.getProject(projectId);
+            if (!project) {
+                throw new Error(`Project not found: ${projectId}`);
+            }
+
+            // 2. Initialize Run
+            run = this.initializeRun(sessionId, projectId, query);
+            
+            cancellationToken = options?.cancellationToken ?? new CancellationToken(
+                this.config.defaultBudget.maxRuntimeMs
+            );
+
+            // 3. Create budget tracker
+            budget = new Budget(run.budget);
+
+            // 4. Create tool runtime with project scoping
+            const toolRuntime = new ToolRuntime(
+                this.contextStore,
+                this.llmClient,
+                budget,
+                { model: this.config.subModel, temperature: 0.5 },
+                { projectId: project.projectId, rootPath: project.rootPath }
+            );
+
+            // Emit run started event
+            onProgress?.({
+                type: 'run_started',
+                data: { runId: run.runId, query }
+            });
+
             // Check for immediate cancellation
             if (cancellationToken.isCancelled) {
                 run.status = 'canceled';
@@ -144,21 +149,36 @@ export class RLMEngine {
             }
         } catch (error) {
             if (error instanceof CancellationError) {
-                run.status = 'canceled';
+                if (run) run.status = 'canceled';
             } else {
-                run.status = 'error';
-                run.error = error instanceof Error ? error.message : 'Unknown error';
+                if (run) {
+                    run.status = 'error';
+                    run.error = error instanceof Error ? error.message : 'Unknown error';
+                }
                 console.error('RLM run error:', error);
+                
+                // If we didn't even get to create a run, emit a high-level error
+                if (!run) {
+                    onProgress?.({
+                        type: 'error',
+                        data: { message: error instanceof Error ? error.message : 'Failed to initialize run' }
+                    });
+                }
             }
         } finally {
             // Cleanup cancellation token
-            cancellationToken.cleanup();
+            cancellationToken?.cleanup();
         }
 
         // Commit context entries if run completed successfully
         let entriesCreated: string[] = [];
         let indexSnapshotCreated = false;
         let compactionTriggered = false;
+
+        // If run doesn't exist (failed at project resolution), return an empty result early
+        if (!run) {
+            throw new Error('Run initialization failed.');
+        }
 
         if ((run.status === 'complete' || run.status === 'awaiting_approval') && run.finalAnswer) {
             // Note: Context commit should ideally be a single transaction
@@ -191,7 +211,7 @@ export class RLMEngine {
             projectId,
             query,
             status: run.status,
-            budget: budget.getConfig(),
+            budget: budget ? budget.getConfig() : this.config.defaultBudget,
             operations: run.operations as RLMOperation[],
             modelConfig: run.modelConfig,
             finalAnswer: run.finalAnswer

@@ -3,13 +3,16 @@
  * 
  * Logic for converting TODO.md markdown into structured JSON checklist items
  * and syncing UI changes back to markdown format.
+ * 
+ * Enhanced with Line-Index awareness to prevent duplicate text collisions.
  */
 
 export interface ChecklistItem {
-    id: string;
+    id: string; // Line number based ID: line-{index}
     text: string;
     completed: boolean;
     depth: number;
+    lineIndex: number;
 }
 
 export class MarkdownChecklist {
@@ -32,7 +35,8 @@ export class MarkdownChecklist {
                     id: `todo-${index}`,
                     depth: Math.floor(match[1].length / 2),
                     completed: match[2].toLowerCase() === 'x',
-                    text: match[3].trim()
+                    text: match[3].trim(),
+                    lineIndex: index
                 });
             }
         });
@@ -41,27 +45,19 @@ export class MarkdownChecklist {
     }
 
     /**
-     * Convert ChecklistItem array back to markdown string.
+     * Update a specific item's completion status in the markdown by LINE INDEX.
+     * This avoids collisions when two tasks have identical text.
      */
-    static stringify(items: ChecklistItem[]): string {
-        return items.map(item => {
-            const indent = '  '.repeat(item.depth);
-            const check = item.completed ? 'x' : ' ';
-            return `${indent}- [${check}] ${item.text}`;
-        }).join('\n');
-    }
-
-    /**
-     * Update a specific item's completion status in the markdown.
-     */
-    static toggleItem(markdown: string, itemText: string, completed: boolean): string {
+    static toggleItem(markdown: string, lineIndex: number, completed: boolean): string {
         const lines = markdown.split('\n');
         const checkboxRegex = /(-\s*\[)([xX\s])(\]\s*)(.*)$/;
 
-        const updatedLines = lines.map(line => {
-            const match = line.match(checkboxRegex);
-            if (match && match[4].trim() === itemText.trim()) {
-                return `${line.substring(0, line.indexOf('['))}-[${completed ? 'x' : ' '}] ${match[4]}`;
+        const updatedLines = lines.map((line, index) => {
+            if (index === lineIndex) {
+                const match = line.match(checkboxRegex);
+                if (match) {
+                    return `${line.substring(0, line.indexOf('['))}[${completed ? 'x' : ' '}] ${match[4]}`;
+                }
             }
             return line;
         });

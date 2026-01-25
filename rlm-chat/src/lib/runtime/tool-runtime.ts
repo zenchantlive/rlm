@@ -190,8 +190,18 @@ export class ToolRuntime {
         }
     }
 
+    private isBinaryFile(path: string): boolean {
+        const binaryExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.pdf', '.zip', '.exe', '.dll', '.so', '.dylib', '.wasm'];
+        const ext = path.toLowerCase().slice(path.lastIndexOf('.'));
+        return binaryExtensions.includes(ext);
+    }
+
     async read_file(sessionId: string, path: string) {
         try {
+            if (this.isBinaryFile(path)) {
+                return { status: "error", error: "Cannot read binary file as text. Only text-based source files are supported." };
+            }
+
             const fullPath = resolveSandboxPath(path, this.project.rootPath);
             const content = await readFile(fullPath, 'utf-8');
             
@@ -230,6 +240,10 @@ export class ToolRuntime {
 
     async write_file(sessionId: string, path: string, content: string) {
         try {
+            if (this.isBinaryFile(path)) {
+                return { status: "error", error: "Cannot write binary data via write_file. Use a specialized tool for binary assets." };
+            }
+
             const fullPath = resolveSandboxPath(path, this.project.rootPath);
             
             // 1. Capture state BEFORE change for RLM Memory (Diffing)

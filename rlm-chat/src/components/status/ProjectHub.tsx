@@ -101,18 +101,29 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
 
     // Initial load and periodic refresh
     useEffect(() => {
-        const fetchItems = async () => {
+        let timerId: NodeJS.Timeout;
+        let isMounted = true;
+
+        const poll = async () => {
+            if (!isMounted) return;
             await refreshTodo();
+            if (isMounted) {
+                timerId = setTimeout(poll, 5000);
+            }
         };
-        fetchItems();
-        const interval = setInterval(refreshTodo, 5000); // Poll every 5s
-        return () => clearInterval(interval);
+
+        poll();
+        
+        return () => {
+            isMounted = false;
+            clearTimeout(timerId);
+        };
     }, [refreshTodo]);
 
     // Handle toggling a todo item
     const handleToggleTodo = async (item: ChecklistItem) => {
         const newCompleted = !item.completed;
-        const updatedMarkdown = MarkdownChecklist.toggleItem(rawTodo, item.text, newCompleted);
+        const updatedMarkdown = MarkdownChecklist.toggleItem(rawTodo, item.lineIndex, newCompleted);
         
         // Optimistic update
         setTodoItems(prev => prev.map(i => i.id === item.id ? { ...i, completed: newCompleted } : i));
