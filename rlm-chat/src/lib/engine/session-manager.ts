@@ -61,8 +61,8 @@ export class SessionManager {
             }
         }
 
-        // Fetch fresh stats
-        const stats = this.contextStore.getStats(sessionId);
+        // Fetch fresh stats (Scoped to Project)
+        const stats = this.contextStore.getStats(sessionId, session.projectId);
 
         // Cache the result with LRU eviction
         if (this.statsCache.size >= 100) {

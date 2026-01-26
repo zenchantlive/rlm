@@ -57,6 +57,7 @@ export async function GET(
 
         const contextStore = getContextStore();
         const entries = contextStore.listEntries(sessionId, {
+            projectId: session.projectId,
             type: type ?? undefined, // Strings with commas are now handled by the store
             limit: limit + 1, // Fetch one extra to check hasMore
             offset,
@@ -78,7 +79,7 @@ export async function GET(
                     text: e.text, // Required for chat history
                     charLen: e.meta.charLen,
                 })),
-                total: contextStore.getStats(sessionId).entryCount,
+                total: contextStore.getStats(sessionId, session.projectId).entryCount,
                 hasMore,
             },
         });

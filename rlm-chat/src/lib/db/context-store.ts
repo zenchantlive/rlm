@@ -96,6 +96,7 @@ export interface ContextStats {
 }
 
 export interface ListEntriesOptions {
+    projectId: string; // MANDATORY for vault isolation
     type?: string;
     limit?: number;
     offset?: number;
@@ -410,11 +411,11 @@ export class ContextStore {
         return this.rowToContextEntry(row);
     }
 
-    listEntries(sessionId: string, options: ListEntriesOptions = {}): ContextEntry[] {
-        const { type, limit = 50, offset = 0, newest_first = true } = options;
+    listEntries(sessionId: string, options: ListEntriesOptions): ContextEntry[] {
+        const { projectId, type, limit = 50, offset = 0, newest_first = true } = options;
 
-        let sql = 'SELECT * FROM context_entries WHERE session_id = ?';
-        const params: (string | number)[] = [sessionId];
+        let sql = 'SELECT * FROM context_entries WHERE session_id = ? AND project_id = ?';
+        const params: (string | number)[] = [sessionId, projectId];
 
         if (type) {
             if (type.includes(',')) {
@@ -475,9 +476,9 @@ export class ContextStore {
     }
 
     // Search operations
-    searchEntriesSubstring(sessionId: string, query: string, types?: string[], limit = 20): ContextEntry[] {
-        let sql = 'SELECT * FROM context_entries WHERE session_id = ?';
-        const params: (string | number)[] = [sessionId];
+    searchEntriesSubstring(sessionId: string, projectId: string, query: string, types?: string[], limit = 20): ContextEntry[] {
+        let sql = 'SELECT * FROM context_entries WHERE session_id = ? AND project_id = ?';
+        const params: (string | number)[] = [sessionId, projectId];
 
         if (types && types.length > 0) {
             const typePlaceholders = types.map(() => '?').join(',');
@@ -498,25 +499,30 @@ export class ContextStore {
     }
 
     // Stats and analytics
-    getStats(sessionId: string): ContextStats {
+    getStats(sessionId: string, projectId?: string): ContextStats {
         // Get total stats
-        const totalStats = this.db.prepare(`
-            SELECT
-                COUNT(*) as entry_count,
-                SUM(LENGTH(text)) as total_chars,
-                MAX(turn_id) as newest_turn_id,
-                MAX(entry_id) as newest_entry_id
-            FROM context_entries
-            WHERE session_id = ?
-        `).get(sessionId) as { entry_count: number; total_chars: number | null; newest_turn_id: number | null; newest_entry_id: string | null };
+        let sql = 'SELECT COUNT(*) as entry_count, SUM(LENGTH(text)) as total_chars, MAX(turn_id) as newest_turn_id, MAX(entry_id) as newest_entry_id FROM context_entries WHERE session_id = ?';
+        const params: string[] = [sessionId];
+
+        if (projectId) {
+            sql += ' AND project_id = ?';
+            params.push(projectId);
+        }
+
+        const totalStats = this.db.prepare(sql).get(...params) as { entry_count: number; total_chars: number | null; newest_turn_id: number | null; newest_entry_id: string | null };
 
         // Get counts by type
-        const typeCounts = this.db.prepare(`
-            SELECT type, COUNT(*) as count
-            FROM context_entries
-            WHERE session_id = ?
-            GROUP BY type
-        `).all(sessionId) as { type: string; count: number }[];
+        let typeSql = 'SELECT type, COUNT(*) as count FROM context_entries WHERE session_id = ?';
+        const typeParams: string[] = [sessionId];
+
+        if (projectId) {
+            typeSql += ' AND project_id = ?';
+            typeParams.push(projectId);
+        }
+
+        typeSql += ' GROUP BY type';
+
+        const typeCounts = this.db.prepare(typeSql).all(...typeParams) as { type: string; count: number }[];
 
         const countsByType: Record<string, number> = {};
         typeCounts.forEach(row => {

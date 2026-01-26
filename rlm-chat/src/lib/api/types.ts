@@ -142,6 +142,11 @@ export interface TraceResponse {
         timestamp: string;
         durationMs?: number;
         result?: string | number | boolean | Record<string, unknown> | Array<unknown>;
+        budgetUsed?: {
+            subcalls?: number;
+            inputChars?: number;
+            outputChars?: number;
+        };
     }>;
     finalAnswer?: string;
 }

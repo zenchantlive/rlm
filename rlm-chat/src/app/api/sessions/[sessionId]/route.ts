@@ -37,8 +37,8 @@ export async function GET(
             );
         }
 
-        // Get stats
-        const stats = store.getStats(sessionId);
+        // Get stats (Scoped to Project)
+        const stats = store.getStats(sessionId, session.projectId);
 
         return NextResponse.json({
             success: true,

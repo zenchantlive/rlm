@@ -24,13 +24,19 @@ export class ToolRuntime {
     }
 
     async context_stats(sessionId: string) {
-        const stats = await this.contextStore.getStats(sessionId);
+        const stats = await this.contextStore.getStats(sessionId, this.project.projectId);
         console.log('[RLM TOOL] context_stats →', JSON.stringify(stats));
         return stats;
     }
 
     async list_entries(sessionId: string, type?: string, limit = 50, offset = 0, newest_first = true) {
-        const entries = await this.contextStore.listEntries(sessionId, { type, limit, offset, newest_first });
+        const entries = await this.contextStore.listEntries(sessionId, { 
+            projectId: this.project.projectId,
+            type, 
+            limit, 
+            offset, 
+            newest_first 
+        });
         console.log(`[RLM TOOL] list_entries(type=${type}, limit=${limit}) → ${entries.length} entries`);
         return entries;
     }
@@ -72,7 +78,7 @@ export class ToolRuntime {
      * This is the preferred search method for keyword retrieval.
      */
     async search_terms(sessionId: string, query: string, limit = 20) {
-        const results = await this.searchService.search(sessionId, query, limit);
+        const results = await this.searchService.search(sessionId, this.project.projectId, query, limit);
         console.log(`[RLM TOOL] search_terms("${query}") → ${results.length} results`);
         return results;
     }
@@ -84,7 +90,7 @@ export class ToolRuntime {
      */
     async search_entries(sessionId: string, query: string, types?: string[], limit = 20) {
         // Explicit substring search bypassing index
-        const entries = this.contextStore.searchEntriesSubstring(sessionId, query, types, limit);
+        const entries = this.contextStore.searchEntriesSubstring(sessionId, this.project.projectId, query, types, limit);
 
         console.log(`[RLM TOOL_SEARCH] search_entries("${query}") → ${entries.length} results`);
 

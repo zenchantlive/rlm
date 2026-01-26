@@ -132,10 +132,30 @@ export class RLMEngine {
     }
 
     /**
-     * Get system prompt based on execution mode.
+     * Get system prompt based on execution mode and project state.
      */
-    getSystemPrompt(mode: ExecutionMode): string {
-        return mode === 'chat' ? CHAT_SYSTEM_PROMPT : ROOT_SYSTEM_PROMPT;
+    async getSystemPrompt(mode: ExecutionMode, goal: string, toolRuntime: ToolRuntime, isPivot: boolean): Promise<string> {
+        if (mode === 'chat') return CHAT_SYSTEM_PROMPT;
+
+        const { SYSTEM_CORE, PLANNING_PROMPT, EXECUTION_PROMPT, REVISION_PROMPT } = await import('../agent/prompts');
+        const core = SYSTEM_CORE(goal);
+
+        if (isPivot) return core + REVISION_PROMPT;
+
+        // Check TODO.md to determine if we are in Execution Mode
+        try {
+            const todoPath = resolveSandboxPath('TODO.md', toolRuntime.project.rootPath);
+            const todoContent = await readFile(todoPath, 'utf-8');
+            const hasOpenTasks = todoContent.includes('[ ]');
+            
+            if (hasOpenTasks) {
+                return core + EXECUTION_PROMPT;
+            }
+        } catch {
+            // No TODO.md yet, go to Planning
+        }
+
+        return core + PLANNING_PROMPT;
     }
 
     /**
@@ -312,30 +332,24 @@ export class RLMEngine {
         onProgress?: RunProgressCallback,
         skipGating?: boolean
     ): Promise<void> {
-        // Use mode-specific system prompt
-        const systemPrompt = this.getSystemPrompt(run.mode);
+        // 1. Pivot Detection
+        const pivotKeywords = ['actually', 'wait', 'change', 'new requirement', 'new task', 'stop', 'instead', 'different'];
+        const isPivot = pivotKeywords.some(kw => run.query.toLowerCase().includes(kw));
+
+        // 2. Select System Prompt based on REAL state
+        const systemPrompt = await this.getSystemPrompt(run.mode, run.query, toolRuntime, isPivot);
         
         const messages: LLMMessage[] = [
             { role: 'system', content: systemPrompt }
         ];
 
-        // Check for TODO.md to provide resumption context
-        try {
-            const todoPath = resolveSandboxPath('TODO.md', toolRuntime.project.rootPath);
-            const todoContent = await readFile(todoPath, 'utf-8');
-            if (todoContent && todoContent.trim().length > 0) {
-                messages.push({
-                    role: 'system',
-                    content: `[RESUMPTION NOTICE] A 'TODO.md' file exists in the workspace. 
-                    You MUST read it FIRST to determine your current progress.
-                    If the user just approved a plan, skip redundant discovery (list_files, etc.) and start executing the first open task [ ] immediately.`
-                });
-            }
-        } catch {
-            // Ignore if TODO.md doesn't exist
+        // 3. Inject PIVOT notice if needed
+        if (isPivot) {
+            messages.push({
+                role: 'system',
+                content: `[PIVOT NOTICE] REDIRECTION DETECTED. You are now in REVISION MODE. Do not write implementation code until the revised plan is approved.`
+            });
         }
-
-        messages.push({ role: 'user', content: run.query });
 
         const tools: ToolDefinition[] = REPL_TOOLS;
 
@@ -824,16 +838,22 @@ export class RLMEngine {
     }> {
         const contextStore = getContextStore();
 
-        // Check if compaction is needed
-        const stats = contextStore.getStats(sessionId);
+        // 1. Resolve Session to get ProjectId
+        const session = contextStore.getSession(sessionId);
+        if (!session) return { compacted: false };
+        const projectId = session.projectId;
+
+        // 2. Check if compaction is needed (Scoped to Project)
+        const stats = contextStore.getStats(sessionId, projectId);
         const COMPACTION_THRESHOLD = 50000; // 50k chars
 
         if (!force && stats.totalChars <= COMPACTION_THRESHOLD) {
             return { compacted: false };
         }
 
-        // Find a valid project ID from existing entries
+        // 3. Find manual entries (Scoped to Project)
         const manualEntries = contextStore.listEntries(sessionId, {
+            projectId,
             type: 'turn_user',
             limit: 1,
             newest_first: true
@@ -842,8 +862,6 @@ export class RLMEngine {
         if (manualEntries.length === 0) {
             return { compacted: false };
         }
-
-        const projectId = (manualEntries[0] as ContextEntry).projectId || 'default';
 
         // Create a budget-isolated tool runtime for compaction
         const compactionBudget = new Budget({ ...DEFAULT_BUDGET, maxSubcalls: 5 });
@@ -858,8 +876,9 @@ export class RLMEngine {
         // Call private compaction logic
         await this.compactContext(sessionId, projectId, compactionRuntime);
 
-        // Find the summary entry we just created
+        // Find the summary entry we just created (Scoped to Project)
         const summaryEntries = contextStore.listEntries(sessionId, {
+            projectId,
             type: 'summary',
             limit: 1,
             newest_first: true

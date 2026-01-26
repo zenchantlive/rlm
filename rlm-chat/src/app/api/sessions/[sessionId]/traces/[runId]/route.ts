@@ -72,6 +72,8 @@ export async function GET(
                     params: op.params,
                     timestamp: op.timestamp,
                     durationMs: op.durationMs,
+                    result: op.result,
+                    budgetUsed: op.budgetUsed,
                 })),
                 finalAnswer: trace.finalAnswer,
             },
