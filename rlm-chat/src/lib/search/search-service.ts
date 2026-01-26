@@ -23,11 +23,11 @@ export class SearchService {
     /**
      * Main search entry point
      */
-    async search(sessionId: string, query: string, limit = 20): Promise<ExtendedSearchResult[]> {
+    async search(sessionId: string, projectId: string, query: string, limit = 20): Promise<ExtendedSearchResult[]> {
         const queryTerms = tokenizeText(query);
 
         // 1. Try index-based search first
-        const latestIndexEntry = await this.getLatestIndex(sessionId);
+        const latestIndexEntry = await this.getLatestIndex(sessionId, projectId);
         let results: SearchResult[] = [];
         let indexData: IndexV1Data | null = null;
 
@@ -52,7 +52,7 @@ export class SearchService {
 
         // 2. Check if we should fallback
         if (!indexData || this.scorer.shouldFallbackToSubstring(results, queryTerms)) {
-            const fallbackResults = await this.fallbackSearch(sessionId, query, limit);
+            const fallbackResults = await this.fallbackSearch(sessionId, projectId, query, limit);
             // Merge or replace? Design says: "fallback when results are poor"
             // For now, let's just use fallback results if they are better or if index search was poor.
             if (fallbackResults.length > results.length) {
@@ -75,8 +75,9 @@ export class SearchService {
         });
     }
 
-    private async getLatestIndex(sessionId: string): Promise<ContextEntry | null> {
+    private async getLatestIndex(sessionId: string, projectId: string): Promise<ContextEntry | null> {
         const entries = await this.contextStore.listEntries(sessionId, {
+            projectId,
             type: 'index_v1',
             limit: 1,
             newest_first: true
@@ -84,8 +85,8 @@ export class SearchService {
         return entries.length > 0 ? entries[0] : null;
     }
 
-    private async fallbackSearch(sessionId: string, query: string, limit: number): Promise<ExtendedSearchResult[]> {
-        const entries = await this.contextStore.searchEntriesSubstring(sessionId, query, [], limit);
+    private async fallbackSearch(sessionId: string, projectId: string, query: string, limit: number): Promise<ExtendedSearchResult[]> {
+        const entries = await this.contextStore.searchEntriesSubstring(sessionId, projectId, query, [], limit);
 
         return entries.map(entry => ({
             entryId: entry.entryId,

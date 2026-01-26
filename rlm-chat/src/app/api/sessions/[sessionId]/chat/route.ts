@@ -274,6 +274,7 @@ export async function POST(
 
         // Parse options
         const enableStreaming = validateBoolean(body.enableStreaming ?? true, "enableStreaming");
+        const skipGating = validateBoolean(body.skipGating ?? false, "skipGating");
 
         // Generate or use provided cancellationId
         const cancellationId = body.cancellationId
@@ -288,9 +289,9 @@ export async function POST(
         const engine = getRLMEngine();
 
         if (enableStreaming) {
-            return handleStreamingChat(sessionId, query, engine, cancellationId, cancellationToken);
+            return handleStreamingChat(sessionId, session.projectId, query, engine, cancellationId, cancellationToken, skipGating);
         } else {
-            return handleNonStreamingChat(sessionId, query, engine, cancellationId, cancellationToken);
+            return handleNonStreamingChat(sessionId, session.projectId, query, engine, cancellationId, cancellationToken, skipGating);
         }
     } catch (error) {
         if (error instanceof Error && error.name === "ValidationError") {
@@ -316,10 +317,12 @@ export async function POST(
 
 async function handleStreamingChat(
     sessionId: string,
+    projectId: string,
     query: string,
     engine: RLMEngine,
     cancellationId: string,
-    cancellationToken: CancellationToken
+    cancellationToken: CancellationToken,
+    skipGating: boolean
 ): Promise<Response> {
     const sessionManager = getSessionManager();
 
@@ -340,12 +343,14 @@ async function handleStreamingChat(
     // Start async execution (this runs while the response is returned)
     executeRunInBackground(
         sessionId,
+        projectId,
         query,
         engine,
         cancellationId,
         cancellationToken,
         pendingRun,
-        sessionManager
+        sessionManager,
+        skipGating
     );
 
     // Return JSON response immediately so the client knows the run started
@@ -364,12 +369,14 @@ async function handleStreamingChat(
  */
 async function executeRunInBackground(
     sessionId: string,
+    projectId: string,
     query: string,
     engine: RLMEngine,
     cancellationId: string,
     cancellationToken: CancellationToken,
     pendingRun: PendingRun,
-    sessionManager: ReturnType<typeof getSessionManager>
+    sessionManager: ReturnType<typeof getSessionManager>,
+    skipGating: boolean
 ): Promise<void> {
     // Track stats
     const stats = {
@@ -380,16 +387,19 @@ async function executeRunInBackground(
 
     try {
         // Execute the run with progress callback
-        const result = await engine.executeRun(sessionId, query, {
+        const result = await engine.executeRun(sessionId, projectId, query, {
             cancellationToken,
+            skipGating,
             onProgress: (event: RunProgressEvent) => {
                 // Convert engine events to SSE and broadcast to all subscribers
                 switch (event.type) {
                     case "run_started":
+                        console.log(`[SSE] Run started: ${event.data.runId}`);
                         // Already broadcast when POST was received, skip duplicate
                         break;
                     case "operation_started":
                         const opData = event.data as { operation: string; params: Record<string, unknown> };
+                        console.log(`[SSE] Operation started: ${opData.operation}`);
                         broadcastToSubscribers(sessionId, "operation_started", {
                             operation: opData.operation,
                             paramCount: Object.keys(opData.params).length,
@@ -398,12 +408,15 @@ async function executeRunInBackground(
                     case "operation_completed":
                         const completedData = event.data as { operation: string; result: unknown; duration: number };
                         stats.totalOps++;
+                        console.log(`[SSE] Operation completed: ${completedData.operation} (${completedData.duration}ms)`);
                         // Privacy-safe: extract metadata only
                         const resultMeta: Record<string, unknown> = {};
                         if (typeof completedData.result === "object" && completedData.result !== null) {
                             const r = completedData.result as Record<string, unknown>;
                             if ("count" in r) resultMeta.count = r.count;
                             if ("cached" in r) resultMeta.cached = r.cached;
+                            if ("additions" in r) resultMeta.additions = r.additions;
+                            if ("deletions" in r) resultMeta.deletions = r.deletions;
                             if ("charLen" in r || "chars" in r) {
                                 resultMeta.chars = r.charLen ?? r.chars;
                             }
@@ -411,11 +424,13 @@ async function executeRunInBackground(
                         broadcastToSubscribers(sessionId, "operation_completed", {
                             operation: completedData.operation,
                             resultMeta,
+                            result: completedData.result, // Include raw result for MessageBubble
                             duration: completedData.duration,
                         });
                         break;
                     case "final_answer":
                         const finalData = event.data as { answer: string };
+                        console.log(`[SSE] Final answer received: ${finalData.answer.substring(0, 50)}...`);
                         broadcastToSubscribers(sessionId, "final_answer", {
                             answer: finalData.answer,  // Send the actual answer!
                             answerLength: finalData.answer.length,
@@ -443,6 +458,7 @@ async function executeRunInBackground(
         broadcastToSubscribers(sessionId, "complete", {
             runId: result.run.runId,
             status: result.run.status,
+            runStatus: result.run.status, // Explicitly provide for frontend mapping
             finalAnswer: result.run.finalAnswer || null,
             entriesCreated: result.entriesCreated,
             indexSnapshotCreated: result.indexSnapshotCreated,
@@ -472,14 +488,16 @@ async function executeRunInBackground(
 
 async function handleNonStreamingChat(
     sessionId: string,
+    projectId: string,
     query: string,
     engine: RLMEngine,
     cancellationId: string,
-    cancellationToken: CancellationToken
+    cancellationToken: CancellationToken,
+    skipGating: boolean
 ): Promise<NextResponse<ApiResponse<ChatResponse>>> {
     const sessionManager = getSessionManager();
 
-    const result = await engine.executeRun(sessionId, query, { cancellationToken });
+    const result = await engine.executeRun(sessionId, projectId, query, { cancellationToken, skipGating });
 
     // Cleanup cancellation token
     sessionManager.removeCancellationToken(cancellationId);

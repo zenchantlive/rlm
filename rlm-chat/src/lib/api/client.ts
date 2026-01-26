@@ -20,6 +20,7 @@ import type {
     UploadContextRequest,
     CompactContextRequest,
     ListEntriesQuery,
+    Project,
 } from './types';
 import { ApiError, ErrorCodes } from './errors';
 
@@ -165,15 +166,39 @@ export class ApiClient {
     }
 
     // ============================================================================
+    // Project Methods
+    // ============================================================================
+
+    /**
+     * List all projects.
+     */
+    async listProjects(): Promise<ApiResponse<Project[]>> {
+        return this.requestWithRetry<Project[]>('/api/projects', {
+            method: 'GET',
+        });
+    }
+
+    /**
+     * Create a new project.
+     */
+    async createProject(name: string, rootPath: string): Promise<ApiResponse<Project>> {
+        return this.requestWithRetry<Project>('/api/projects', {
+            method: 'POST',
+            body: { name, rootPath },
+        });
+    }
+
+    // ============================================================================
     // Session Methods
     // ============================================================================
 
     /**
      * Create a new session.
      */
-    async createSession(): Promise<ApiResponse<SessionResponse>> {
+    async createSession(projectId?: string): Promise<ApiResponse<SessionResponse>> {
         return this.requestWithRetry<SessionResponse>('/api/sessions', {
             method: 'POST',
+            body: { projectId },
         });
     }
 
@@ -296,15 +321,17 @@ export class ApiClient {
     async sendChat(
         sessionId: string,
         query: string,
-        options?: {
+        options: {
             enableStreaming?: boolean;
             cancellationId?: string;
-        }
+            skipGating?: boolean;
+        } = {}
     ): Promise<ApiResponse<ChatResponse>> {
         const body: ChatRequest = {
             query,
-            enableStreaming: options?.enableStreaming ?? false,
-            cancellationId: options?.cancellationId,
+            enableStreaming: options.enableStreaming,
+            cancellationId: options.cancellationId,
+            skipGating: options.skipGating,
         };
         return this.requestWithRetry<ChatResponse>(
             `/api/sessions/${sessionId}/chat`,
@@ -322,11 +349,33 @@ export class ApiClient {
         sessionId: string,
         cancellationId: string
     ): Promise<ApiResponse<CancelRunResponse>> {
-        return this.requestWithRetry<CancelRunResponse>(
+        return this.request<CancelRunResponse>(
             `/api/sessions/${sessionId}/cancel`,
             {
-                method: 'POST',
-                body: { cancellationId },
+                method: "POST",
+                body: JSON.stringify({ cancellationId }),
+            }
+        );
+    }
+
+    async getTasks(
+        sessionId: string
+    ): Promise<ApiResponse<TaskRegistryResponse>> {
+        return this.request<TaskRegistryResponse>(
+            `/api/sessions/${sessionId}/tasks`
+        );
+    }
+
+    async updateTask(
+        sessionId: string,
+        taskId: string,
+        completed: boolean
+    ): Promise<ApiResponse<{ updated: boolean }>> {
+        return this.request<{ updated: boolean }>(
+            `/api/sessions/${sessionId}/tasks`,
+            {
+                method: "PATCH",
+                body: JSON.stringify({ taskId, completed }),
             }
         );
     }
@@ -342,13 +391,22 @@ export class ApiClient {
         sessionId: string,
         limit?: number
     ): Promise<ApiResponse<TraceSummary[]>> {
-        return this.requestWithRetry<TraceSummary[]>(
+        const response = await this.requestWithRetry<{ traces: TraceSummary[]; total: number }>(
             `/api/sessions/${sessionId}/traces`,
             {
                 method: 'GET',
                 query: { limit } as Record<string, string | number | boolean | undefined>,
             }
         );
+
+        if (response.success && response.data) {
+            return {
+                success: true,
+                data: response.data.traces
+            };
+        }
+
+        return response as unknown as ApiResponse<TraceSummary[]>;
     }
 
     /**

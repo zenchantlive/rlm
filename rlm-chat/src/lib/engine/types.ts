@@ -3,9 +3,16 @@
 import { RunBudget, ModelConfig } from '../db/context-store';
 
 /**
+ * Execution mode for RLM runs.
+ * - chat: Pure NLP responses, quick answers, no engineering lifecycle
+ * - engineer: Full Spec->Plan->Build workflow with approval gates
+ */
+export type ExecutionMode = 'chat' | 'engineer';
+
+/**
  * Valid statuses for an RLM run.
  */
-export type RLMRunStatus = 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded';
+export type RLMRunStatus = 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded' | 'awaiting_approval';
 
 /**
  * Configuration for the RLM engine execution.
@@ -29,6 +36,8 @@ export interface RLMEngineConfig {
 export interface RLMOperation {
     // The tool/operation name (e.g., 'search_terms', 'llm_query')
     type: string;
+    // The project this operation is scoped to
+    projectId?: string;
     // Parameters passed to the operation
     params: Record<string, string | number | boolean | undefined>;
     // Result of the operation (if completed)
@@ -53,8 +62,12 @@ export interface RLMRun {
     runId: string;
     // Session this run belongs to
     sessionId: string;
+    // Project this run belongs to
+    projectId: string;
     // Original user query
     query: string;
+    // Execution mode (chat vs engineer)
+    mode: ExecutionMode;
     // All operations executed during this run
     operations: RLMOperation[];
     // Current budget configuration and usage state

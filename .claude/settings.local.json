@@ -29,7 +29,17 @@
       "Bash(node:*)",
       "Bash(bunx vitest:*)",
       "Bash(bun run test:*)",
-      "Bash(./node_modules/.bin/vitest.exe:*)"
+      "Bash(./node_modules/.bin/vitest.exe:*)",
+      "Bash(bd create:*)",
+      "Bash(bd list:*)",
+      "Bash(bd stats:*)",
+      "Bash(bd prime:*)",
+      "WebSearch",
+      "WebFetch(domain:addyo.substack.com)",
+      "WebFetch(domain:fabianhertwig.com)",
+      "WebFetch(domain:www.blog.langchain.com)",
+      "Bash(bd:*)",
+      "Bash(bv:*)"
     ]
   }
 }

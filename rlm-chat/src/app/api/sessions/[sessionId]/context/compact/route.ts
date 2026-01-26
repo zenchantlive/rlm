@@ -43,8 +43,8 @@ export async function POST(
 
         const contextStore = getContextStore();
 
-        // Get current stats
-        const stats = contextStore.getStats(sessionId);
+        // Get current stats (Scoped to Project)
+        const stats = contextStore.getStats(sessionId, session.projectId);
 
         // Check if compaction is needed
         const COMPACTION_THRESHOLD = 50000; // 50k chars

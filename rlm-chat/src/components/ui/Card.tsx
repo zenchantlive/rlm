@@ -46,7 +46,7 @@ export const Card: React.FC<CardProps> = ({
 
 interface CardHeaderProps {
     title: React.ReactNode;
-    subtitle?: string;
+    subtitle?: React.ReactNode;
     action?: React.ReactNode;
     className?: string;
 }
@@ -79,13 +79,15 @@ export const CardHeader: React.FC<CardHeaderProps> = ({
 interface CardContentProps {
     children: React.ReactNode;
     className?: string;
+    padding?: 'none' | 'sm' | 'md' | 'lg';
 }
 
 export const CardContent: React.FC<CardContentProps> = ({
     children,
     className = '',
+    padding = 'none',
 }) => {
-    return <div className={className}>{children}</div>;
+    return <div className={`${paddingStyles[padding]} ${className}`}>{children}</div>;
 };
 
 // ============================================================================

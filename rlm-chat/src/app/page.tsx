@@ -10,15 +10,20 @@ import { Badge } from '@/components/ui/Badge';
 import { useSession } from '@/hooks/useSession';
 import { useChat } from '@/hooks/useChat';
 import { useTrace } from '@/hooks/useTrace';
-
-type TabType = 'chat' | 'context' | 'traces';
+import { SimpleEditor } from '@/components/workspace/SimpleEditor';
+import { FileTree } from '@/components/workspace/FileTree';
+import { PreviewPanel } from '@/components/workspace/PreviewPanel';
+import type { OperationState, TabType } from '@/lib/api/frontend-types';
 
 export default function Home() {
   // Session management
   const {
     session,
     stats,
+    projects,
     createSession,
+    selectProject,
+    createProject,
     refreshStats,
     uploadContextBatch,
     compactContext,
@@ -53,18 +58,36 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('chat');
   const [showDeveloperMode, setShowDeveloperMode] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
 
   // Initialize session on mount
   useEffect(() => {
     const initSession = async () => {
-      if (!session.sessionId && !session.isLoading && !isInitializing) {
+      // 1. If we have no projects, create a default 'Workspace' project
+      if (!projects.isLoading && projects.projects.length === 0 && !isInitializing) {
         setIsInitializing(true);
-        await createSession();
+        console.log('[HOME] No projects found. Creating default...');
+        const newProj = await createProject('Default Project', '.');
+        if (newProj) {
+          selectProject(newProj.projectId);
+          await createSession(newProj.projectId);
+        }
+        setIsInitializing(false);
+        return;
+      }
+
+      // 2. If we have projects but no session, create one for the first project
+      if (projects.projects.length > 0 && !session.sessionId && !session.isLoading && !isInitializing) {
+        setIsInitializing(true);
+        const firstProjId = projects.projects[0].projectId;
+        console.log('[HOME] Creating session for project:', firstProjId);
+        selectProject(firstProjId);
+        await createSession(firstProjId);
         setIsInitializing(false);
       }
     };
     initSession();
-  }, [session.sessionId, session.isLoading, createSession, isInitializing]);
+  }, [session.sessionId, session.isLoading, createSession, isInitializing, projects.isLoading, projects.projects, createProject, selectProject]);
 
   // Refresh traces when session changes
   useEffect(() => {
@@ -73,8 +96,8 @@ export default function Home() {
     }
   }, [session.sessionId, refreshTraces]);
 
-  const handleSendMessage = useCallback(async (query: string) => {
-    const success = await sendMessage(query);
+  const handleSendMessage = useCallback(async (query: string, options?: { skipGating?: boolean }) => {
+    const success = await sendMessage(query, options);
     if (success) {
       // Refresh traces after successful message
       setTimeout(() => refreshTraces(), 1000);
@@ -89,6 +112,19 @@ export default function Home() {
   const handleCompact = useCallback(async (force?: boolean) => {
     return compactContext(force);
   }, [compactContext]);
+
+  const handleApprovePlan = useCallback(async () => {
+    // Inject approval message into chat to unblock the engine
+    // Use skipGating: true to ensure the next run doesn't get stuck in an approval loop
+    await handleSendMessage("Plan approved. Please proceed with the implementation according to the plan.", { skipGating: true });
+  }, [handleSendMessage]);
+
+  const handleEditPlan = useCallback(() => {
+    // Switch to workspace tab and select the plans directory
+    setActiveTab('workspace');
+    // If we have a standard naming convention, we could try to find it, 
+    // but for now we just switch views.
+  }, []);
 
   const tabs: { id: TabType; label: string; icon: React.ReactNode }[] = [
     {
@@ -118,6 +154,15 @@ export default function Home() {
         </svg>
       ),
     },
+    {
+      id: 'workspace',
+      label: 'Workspace',
+      icon: (
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+        </svg>
+      ),
+    },
   ];
 
   return (
@@ -137,6 +182,33 @@ export default function Home() {
                 Recursive Language Model
               </p>
             </div>
+          </div>
+
+          {/* Project Switcher */}
+          <div className="h-8 w-px bg-slate-700 mx-2" />
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Project:</span>
+            <select 
+              className="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500"
+              value={projects.currentProject?.projectId || ''}
+              onChange={(e) => selectProject(e.target.value)}
+            >
+              {projects.projects.map(p => (
+                <option key={p.projectId} value={p.projectId}>{p.name}</option>
+              ))}
+            </select>
+            <button 
+              onClick={() => {
+                const name = prompt('Project Name?');
+                if (name) createProject(name, name.toLowerCase().replace(/\s+/g, '-'));
+              }}
+              className="p-1.5 hover:bg-slate-800 rounded text-slate-500 hover:text-teal-400 transition-colors"
+              title="New Project"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -246,6 +318,12 @@ export default function Home() {
                 onCancelRun={cancelRun}
                 onClearError={clearError}
                 onResetChat={resetChat}
+                onApprovePlan={handleApprovePlan}
+                onEditPlan={handleEditPlan}
+                activeTab={activeTab}
+                onTabChange={setActiveTab}
+                onFileSelect={setSelectedFile}
+                projectRootPath={projects.currentProject?.rootPath}
               />
             )}
 
@@ -276,6 +354,32 @@ export default function Home() {
                 onLoadMore={loadMore}
                 onRefresh={refreshTraces}
               />
+            )}
+
+            {activeTab === 'workspace' && (
+              <div className="flex h-full">
+                <div className="w-64 flex-shrink-0 border-r border-slate-700/50">
+                  <FileTree 
+                    onSelect={setSelectedFile} 
+                    selectedPath={selectedFile} 
+                  />
+                </div>
+                <div className="flex-1 border-r border-slate-700/50 bg-[#0A0A0A]">
+                  {selectedFile ? (
+                    <SimpleEditor initialPath={selectedFile} sessionId={session.sessionId} />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-neutral-500 font-mono text-sm">
+                      Select a file to edit
+                    </div>
+                  )}
+                </div>
+                <div className="w-[400px] flex-shrink-0">
+                  <PreviewPanel 
+                    projectId={projects.currentProject?.projectId || null}
+                    entryFile="index.html" 
+                  />
+                </div>
+              </div>
             )}
           </ErrorBoundary>
         </div>
@@ -328,7 +432,7 @@ export default function Home() {
                   Operations ({operations.length})
                 </div>
                 <div className="space-y-1 max-h-48 overflow-y-auto">
-                  {operations.slice(-10).map((op, idx) => (
+                  {operations.slice(-10).map((op: OperationState, idx: number) => (
                     <div key={idx} className="text-xs font-mono text-slate-300 truncate">
                       {op.type}
                       {op.resultMeta?.cached && ' [cached]'}

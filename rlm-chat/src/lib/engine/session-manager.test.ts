@@ -7,6 +7,8 @@ import fs from 'fs';
 const TEST_DB_PATH = './data/test-session-rlm-chat.db';
 
 describe('SessionManager', () => {
+    const projectId = 'test-project';
+
     beforeEach(() => {
         resetSessionManager();
         resetContextStore();
@@ -16,7 +18,8 @@ describe('SessionManager', () => {
         }
 
         // Initialize with test DB path
-        getContextStore(TEST_DB_PATH);
+        const store = getContextStore(TEST_DB_PATH);
+        store.createProject('Test Project', '.');
     });
 
     afterEach(() => {
@@ -50,14 +53,15 @@ describe('SessionManager', () => {
     describe('createSession', () => {
         it('should create a new session with unique ID', () => {
             const sm = getSessionManager();
-            const session = sm.createSession();
+            const session = sm.createSession(projectId);
             expect(session.sessionId).toBeDefined();
             expect(session.createdAt).toBeDefined();
+            expect(session.projectId).toBe(projectId);
         });
 
         it('should create session with provided ID', () => {
             const sm = getSessionManager();
-            const session = sm.createSession('my-session-id');
+            const session = sm.createSession(projectId, 'my-session-id');
             expect(session.sessionId).toBe('my-session-id');
         });
     });
@@ -71,7 +75,7 @@ describe('SessionManager', () => {
 
         it('should return session after creation', () => {
             const sm = getSessionManager();
-            const created = sm.createSession('test-session');
+            const created = sm.createSession(projectId, 'test-session');
             const retrieved = sm.getSession('test-session');
             expect(retrieved).toEqual(created);
         });
@@ -80,7 +84,7 @@ describe('SessionManager', () => {
     describe('getSessionStats', () => {
         it('should return stats for a session', () => {
             const sm = getSessionManager();
-            sm.createSession('test-session');
+            sm.createSession(projectId, 'test-session');
             const stats = sm.getSessionStats('test-session');
 
             expect(stats).toBeDefined();
@@ -104,8 +108,8 @@ describe('SessionManager', () => {
 
         it('should return all created sessions', () => {
             const sm = getSessionManager();
-            sm.createSession('session-1');
-            sm.createSession('session-2');
+            sm.createSession(projectId, 'session-1');
+            sm.createSession(projectId, 'session-2');
 
             const sessions = sm.listSessions();
             expect(sessions.length).toBe(2);

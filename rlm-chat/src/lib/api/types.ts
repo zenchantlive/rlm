@@ -27,6 +27,7 @@ export interface ChatRequest {
     query: string;
     enableStreaming?: boolean;
     cancellationId?: string;
+    skipGating?: boolean; // NEW: Allow approved runs to bypass planning gates
 }
 
 export interface CancelRunRequest {
@@ -52,6 +53,17 @@ export interface ListTracesQuery {
 // Response Types
 // ============================================================================
 
+export interface TaskItem {
+    id: string;
+    description: string;
+    status: 'pending' | 'done';
+    order: number;
+}
+
+export interface TaskRegistryResponse {
+    tasks: TaskItem[];
+}
+
 export interface ApiResponse<T> {
     success: boolean;
     data?: T;
@@ -64,10 +76,18 @@ export interface ApiError {
     requestId: string;
 }
 
+export interface Project {
+    projectId: string;
+    name: string;
+    rootPath: string;
+    createdAt: string;
+}
+
 export interface SessionResponse {
     sessionId: string;
+    projectId: string;
     createdAt: string;
-    activeContextVersion: number;
+    lastActive: string;
 }
 
 export interface SessionListResponse {
@@ -134,6 +154,11 @@ export interface TraceResponse {
         timestamp: string;
         durationMs?: number;
         result?: string | number | boolean | Record<string, unknown> | Array<unknown>;
+        budgetUsed?: {
+            subcalls?: number;
+            inputChars?: number;
+            outputChars?: number;
+        };
     }>;
     finalAnswer?: string;
 }

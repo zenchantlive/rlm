@@ -9,14 +9,18 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { getApiClient } from '@/lib/api/client';
-import type { SessionState, ContextState } from '@/lib/api/frontend-types';
+import type { SessionState, ContextState, ProjectState, Project } from '@/lib/api/frontend-types';
+import type { SessionResponse, Project as ProjectApi } from '@/lib/api/types';
 
 interface UseSessionReturn {
     // Session state
     session: SessionState;
     stats: ContextState;
+    projects: ProjectState;
     // Actions
-    createSession: () => Promise<void>;
+    createProject: (name: string, rootPath: string) => Promise<Project | null>;
+    selectProject: (projectId: string) => void;
+    createSession: (projectId?: string) => Promise<void>;
     refreshStats: () => Promise<void>;
     uploadContext: (source: string, text: string) => Promise<boolean>;
     uploadContextBatch: (files: Array<{ source: string, text: string }>, onProgress?: (completed: number, total: number) => void) => Promise<number>;
@@ -26,11 +30,20 @@ interface UseSessionReturn {
 export function useSession(initialSessionId?: string): UseSessionReturn {
     const apiClient = getApiClient();
 
+    // 1. STATE DEFINITIONS
+    const [projects, setProjects] = useState<ProjectState>({
+        projects: [],
+        currentProject: null,
+        isLoading: true,
+        error: null
+    });
+
     const [session, setSession] = useState<SessionState>({
         sessionId: initialSessionId || null,
+        projectId: null,
         createdAt: null,
         isInitialized: false,
-        isLoading: false,
+        isLoading: true,
         error: null,
     });
 
@@ -41,78 +54,36 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
         lastUpdated: null,
     });
 
-    // Fetch session details
-    const fetchSession = useCallback(async (sessionId: string) => {
+    // 2. BASIC UTILITIES (Hoisted to top of logic)
+
+    const fetchProjects = useCallback(async () => {
         try {
-            setSession(prev => ({ ...prev, isLoading: true, error: null }));
-
-            const response = await apiClient.getSession(sessionId);
-
+            setProjects(prev => ({ ...prev, isLoading: true }));
+            const response = await apiClient.listProjects();
             if (response.success && response.data) {
-                setSession({
-                    sessionId,
-                    createdAt: new Date(response.data.createdAt),
-                    isInitialized: true,
-                    isLoading: false,
-                    error: null,
-                });
-            } else {
-                setSession(prev => ({
-                    ...prev,
-                    isLoading: false,
-                    error: response.error?.message || 'Failed to fetch session',
+                const projectsData = (response.data as ProjectApi[]).map(p => ({
+                    ...p,
+                    createdAt: new Date(p.createdAt)
                 }));
+                setProjects({
+                    projects: projectsData as Project[],
+                    currentProject: null, // Will be set by selection logic
+                    isLoading: false,
+                    error: null
+                });
+                return projectsData;
             }
+            throw new Error(response.error?.message || 'Failed to list projects');
         } catch (err) {
-            setSession(prev => ({
-                ...prev,
-                isLoading: false,
-                error: err instanceof Error ? err.message : 'Unknown error',
-            }));
+            setProjects(prev => ({ ...prev, isLoading: false, error: err instanceof Error ? err.message : 'Unknown error' }));
+            return [];
         }
     }, [apiClient]);
 
-    // Create new session
-    const createSession = useCallback(async () => {
-        try {
-            setSession(prev => ({ ...prev, isLoading: true, error: null }));
-
-            const response = await apiClient.createSession();
-
-            if (response.success && response.data) {
-                const newSessionId = response.data.sessionId;
-                setSession({
-                    sessionId: newSessionId,
-                    createdAt: new Date(response.data.createdAt),
-                    isInitialized: true,
-                    isLoading: false,
-                    error: null,
-                });
-                // Fetch initial stats
-                await fetchSession(newSessionId);
-            } else {
-                setSession(prev => ({
-                    ...prev,
-                    isLoading: false,
-                    error: response.error?.message || 'Failed to create session',
-                }));
-            }
-        } catch (err) {
-            setSession(prev => ({
-                ...prev,
-                isLoading: false,
-                error: err instanceof Error ? err.message : 'Unknown error',
-            }));
-        }
-    }, [apiClient, fetchSession]);
-
-    // Fetch context stats
     const fetchStats = useCallback(async (sessionId: string) => {
         try {
             setStats(prev => ({ ...prev, isLoading: true, error: null }));
-
             const response = await apiClient.getContextStats(sessionId);
-
             if (response.success && response.data) {
                 setStats({
                     stats: response.data,
@@ -136,28 +107,121 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
         }
     }, [apiClient]);
 
-    // Refresh stats
-    const refreshStats = useCallback(async () => {
-        if (!session.sessionId) {
-            return;
-        }
-        await fetchStats(session.sessionId);
-    }, [session.sessionId, fetchStats]);
+    const fetchSession = useCallback(async (sessionId: string) => {
+        try {
+            setSession(prev => ({ ...prev, isLoading: true, error: null }));
 
-    // Upload context document
-    const uploadContext = useCallback(async (
-        source: string,
-        text: string
-    ): Promise<boolean> => {
-        if (!session.sessionId) {
-            return false;
+            const response = await apiClient.getSession(sessionId);
+
+            if (response.success && response.data) {
+                const sessionData = response.data as SessionResponse;
+                setSession({
+                    sessionId,
+                    projectId: sessionData.projectId,
+                    createdAt: new Date(sessionData.createdAt),
+                    isInitialized: true,
+                    isLoading: false,
+                    error: null,
+                });
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem('rlm_session_id', sessionId);
+                }
+            } else {
+                if (typeof window !== 'undefined') {
+                    localStorage.removeItem('rlm_session_id');
+                }
+                setSession(prev => ({
+                    ...prev,
+                    isLoading: false,
+                    error: response.error?.message || 'Failed to fetch session',
+                    sessionId: null
+                }));
+            }
+        } catch (err) {
+            setSession(prev => ({
+                ...prev,
+                isLoading: false,
+                error: err instanceof Error ? err.message : 'Unknown error',
+            }));
+        }
+    }, [apiClient]);
+
+    // 3. ACTION HANDLERS
+
+    const createProject = useCallback(async (name: string, rootPath: string) => {
+        try {
+            const response = await apiClient.createProject(name, rootPath);
+            if (response.success && response.data) {
+                await fetchProjects();
+                const projectData = response.data as ProjectApi;
+                return {
+                    ...projectData,
+                    createdAt: new Date(projectData.createdAt)
+                } as Project;
+            }
+            return null;
+        } catch {
+            return null;
+        }
+    }, [apiClient, fetchProjects]);
+
+    const createSession = useCallback(async (projectId?: string) => {
+        const targetProjectId = projectId || projects.currentProject?.projectId;
+        if (!targetProjectId) {
+            setSession(prev => ({ ...prev, error: 'No project selected' }));
+            return;
         }
 
         try {
-            const response = await apiClient.uploadContext(session.sessionId, source, text);
+            setSession(prev => ({ ...prev, isLoading: true, error: null }));
+            const response = await apiClient.createSession(targetProjectId);
+            if (response.success && response.data) {
+                const sessionData = response.data as SessionResponse;
+                setSession({
+                    sessionId: sessionData.sessionId,
+                    projectId: sessionData.projectId,
+                    createdAt: new Date(sessionData.createdAt),
+                    isInitialized: true,
+                    isLoading: false,
+                    error: null,
+                });
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem('rlm_session_id', sessionData.sessionId);
+                }
+                await fetchStats(sessionData.sessionId);
+            } else {
+                setSession(prev => ({
+                    ...prev,
+                    isLoading: false,
+                    error: response.error?.message || 'Failed to create session',
+                }));
+            }
+        } catch (err) {
+            setSession(prev => ({
+                ...prev,
+                isLoading: false,
+                error: err instanceof Error ? err.message : 'Unknown error',
+            }));
+        }
+    }, [apiClient, fetchStats, projects.currentProject]);
 
+    const selectProject = useCallback((projectId: string) => {
+        const project = projects.projects.find(p => p.projectId === projectId);
+        if (project) {
+            setProjects(prev => ({ ...prev, currentProject: project }));
+        }
+    }, [projects.projects]);
+
+    const refreshStats = useCallback(async () => {
+        if (!session.sessionId) return;
+        await fetchStats(session.sessionId);
+    }, [session.sessionId, fetchStats]);
+
+    const uploadContext = useCallback(async (source: string, text: string): Promise<boolean> => {
+        if (!session.sessionId) return false;
+        try {
+            const response = await apiClient.uploadContext(session.sessionId, source, text);
             if (response.success) {
-                // Refresh stats after upload
                 await fetchStats(session.sessionId);
                 return true;
             }
@@ -167,37 +231,22 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
         }
     }, [session.sessionId, apiClient, fetchStats]);
 
-    // Upload context batch
-    const uploadContextBatch = useCallback(async (
-        files: Array<{ source: string, text: string }>,
-        onProgress?: (completed: number, total: number) => void
-    ): Promise<number> => {
-        if (!session.sessionId) {
-            return 0;
-        }
-
+    const uploadContextBatch = useCallback(async (files: Array<{ source: string, text: string }>, onProgress?: (completed: number, total: number) => void): Promise<number> => {
+        if (!session.sessionId) return 0;
         try {
             const count = await apiClient.uploadContextBatch(session.sessionId, files, onProgress);
-            if (count > 0) {
-                await fetchStats(session.sessionId);
-            }
+            if (count > 0) await fetchStats(session.sessionId);
             return count;
         } catch {
             return 0;
         }
     }, [session.sessionId, apiClient, fetchStats]);
 
-    // Compact context
     const compactContext = useCallback(async (force?: boolean): Promise<boolean> => {
-        if (!session.sessionId) {
-            return false;
-        }
-
+        if (!session.sessionId) return false;
         try {
             const response = await apiClient.compactContext(session.sessionId, force);
-
             if (response.success) {
-                // Refresh stats after compaction
                 await fetchStats(session.sessionId);
                 return true;
             }
@@ -207,33 +256,50 @@ export function useSession(initialSessionId?: string): UseSessionReturn {
         }
     }, [session.sessionId, apiClient, fetchStats]);
 
-    // Initialize session on mount
-    useEffect(() => {
-        if (initialSessionId) {
-            fetchSession(initialSessionId);
-        }
-    }, [initialSessionId, fetchSession]);
+    // 4. EFFECTS
 
-    // Refresh stats periodically when session exists
     useEffect(() => {
-        if (!session.sessionId) {
-            return;
-        }
+        const init = async () => {
+            await fetchProjects();
+            
+            if (initialSessionId) {
+                await fetchSession(initialSessionId);
+            } else if (typeof window !== 'undefined') {
+                const savedSessionId = localStorage.getItem('rlm_session_id');
+                if (savedSessionId) {
+                    await fetchSession(savedSessionId);
+                } else {
+                    setSession(prev => ({ ...prev, isLoading: false }));
+                }
+            } else {
+                setSession(prev => ({ ...prev, isLoading: false }));
+            }
+        };
+        init();
+    }, [initialSessionId, fetchSession, fetchProjects]);
 
-        // Initial stats fetch
+    useEffect(() => {
+        if (session.projectId && !projects.currentProject && projects.projects.length > 0) {
+            const project = projects.projects.find(p => p.projectId === session.projectId);
+            if (project) setProjects(prev => ({ ...prev, currentProject: project }));
+        }
+    }, [session.projectId, projects.projects, projects.currentProject]);
+
+    useEffect(() => {
+        if (!session.sessionId) return;
         fetchStats(session.sessionId);
-
-        // Poll for stats updates every 30 seconds
         const interval = setInterval(() => {
             fetchStats(session.sessionId!);
         }, 30000);
-
         return () => clearInterval(interval);
     }, [session.sessionId, fetchStats]);
 
     return {
         session,
         stats,
+        projects,
+        createProject,
+        selectProject,
         createSession,
         refreshStats,
         uploadContext,

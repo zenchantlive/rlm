@@ -8,13 +8,13 @@
 'use client';
 
 import React, { useCallback } from 'react';
-import type { Message, BudgetProgress, OperationState } from '@/lib/api/frontend-types';
+import type { Message, BudgetProgress, OperationState, TabType } from '@/lib/api/frontend-types';
 import type { RunTrace } from '@/lib/api/types';
 import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
 import { Button } from '../ui/Button';
 import { Badge, StatusDot } from '../ui/Badge';
-import { StatusIndicator } from '../status/StatusIndicator';
+import { ProjectHub } from '../status/ProjectHub';
 
 interface ChatInterfaceProps {
     sessionId: string | null;
@@ -23,16 +23,23 @@ interface ChatInterfaceProps {
     error: string | null;
     budget: BudgetProgress | null;
     operations: OperationState[];
-    onSendMessage: (query: string) => Promise<boolean>;
+    onSendMessage: (query: string, options?: { skipGating?: boolean }) => Promise<boolean>;
     onCancelRun: () => Promise<void>;
     onClearError: () => void;
     onResetChat: () => void;
+    onApprovePlan?: () => void;
+    onEditPlan?: () => void;
+    activeTab: TabType;
+    onTabChange: (tab: TabType) => void;
+    onFileSelect: (path: string | null) => void;
+    projectRootPath?: string;
     className?: string;
 }
 
-const statusConfig: Record<RunTrace['status'] | 'idle', { label: string; variant: 'success' | 'warning' | 'error' | 'neutral' }> = {
+const statusConfig: Record<RunTrace['status'] | 'idle' | 'awaiting_approval', { label: string; variant: 'success' | 'warning' | 'error' | 'neutral' | 'info' }> = {
     idle: { label: 'Ready', variant: 'neutral' },
     running: { label: 'Processing', variant: 'warning' },
+    awaiting_approval: { label: 'Plan Pending', variant: 'info' },
     complete: { label: 'Complete', variant: 'success' },
     error: { label: 'Error', variant: 'error' },
     canceled: { label: 'Canceled', variant: 'neutral' },
@@ -50,10 +57,16 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     onCancelRun,
     onClearError,
     onResetChat,
+    onApprovePlan,
+    onEditPlan,
+    activeTab,
+    onTabChange,
+    onFileSelect,
+    projectRootPath,
     className = '',
 }) => {
-    const handleSend = useCallback(async (query: string) => {
-        return onSendMessage(query);
+    const handleSend = useCallback(async (query: string, options?: { skipGating?: boolean }) => {
+        return onSendMessage(query, options);
     }, [onSendMessage]);
 
     const handleCancel = useCallback(async () => {
@@ -62,7 +75,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     }, [onCancelRun]);
 
     // Derive status directly from props
-    let currentStatus: RunTrace['status'] | 'idle' = 'idle';
+    let currentStatus: RunTrace['status'] | 'idle' | 'awaiting_approval' = 'idle';
     if (isProcessing) {
         currentStatus = 'running';
     } else if (error) {
@@ -70,7 +83,12 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     } else if (messages.length > 0) {
         const lastMessage = messages[messages.length - 1];
         if (lastMessage.role === 'assistant') {
-            currentStatus = lastMessage.status === 'error' ? 'error' : 'complete';
+            // Check for explicit status in message metadata - NO STRING MATCHING
+            if (lastMessage.runStatus === 'awaiting_approval') {
+                currentStatus = 'awaiting_approval';
+            } else {
+                currentStatus = lastMessage.status === 'error' ? 'error' : 'complete';
+            }
         }
     }
 
@@ -139,14 +157,22 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                     </div>
                 </div>
 
-                {/* Side panel - Status */}
-                <div className="hidden lg:block w-80 border-l border-slate-700/50 overflow-y-auto">
-                    <StatusIndicator
+                {/* Side panel - Project Hub */}
+                <div className="block w-80 border-l border-slate-700/50 overflow-y-auto">
+                    <ProjectHub
+                        sessionId={sessionId}
+                        projectRootPath={projectRootPath}
                         status={currentStatus}
                         budget={budget}
                         operations={operations}
                         isProcessing={isProcessing}
                         onCancel={isProcessing ? handleCancel : undefined}
+                        onApprovePlan={onApprovePlan}
+                        onEditPlan={onEditPlan}
+                        activeTab={activeTab}
+                        onTabChange={onTabChange}
+                        onFileSelect={onFileSelect}
+                        onSendMessage={onSendMessage}
                     />
                 </div>
             </div>

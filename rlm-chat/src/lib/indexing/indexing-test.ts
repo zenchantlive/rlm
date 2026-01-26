@@ -31,25 +31,30 @@ async function testIndexing() {
 
     const store = new ContextStore(dbPath);
     const service = new IndexingService(store);
-    const sessionId = 'test-session';
-    store.createSession(sessionId);
+    const sessionId = 'test-session-indexing';
+    const projectId = 'test-project-indexing';
+    store.createProject('Indexing Test Project', '.');
+    store.createSession(sessionId, projectId);
 
-    // Add some turns
-    console.log('Adding turns...');
+    // 1. Add some sample turns
+    console.log('Step 1: Adding turns...');
     await store.addEntry({
         sessionId,
+        projectId,
         type: 'turn_user',
         turnId: 1,
         source: 'chat',
-        text: 'I love programming in TypeScript.',
+        text: 'What is the capital of France?',
         meta: { charLen: 34, tokenEst: 6, hash: 'test-hash-1' }
     });
+
     await store.addEntry({
         sessionId,
+        projectId,
         type: 'turn_assistant',
         turnId: 1,
         source: 'chat',
-        text: 'TypeScript is a great language for large projects.',
+        text: 'The capital of France is Paris. It is a major city.',
         meta: { charLen: 50, tokenEst: 8, hash: 'test-hash-2' }
     });
 

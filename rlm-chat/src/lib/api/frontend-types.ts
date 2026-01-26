@@ -25,7 +25,27 @@ export interface Message {
     content: string;
     timestamp: Date;
     status: MessageStatus;
+    runStatus?: 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded' | 'awaiting_approval';
     preview?: string;
+    toolCalls?: Array<{
+        id: string;
+        name: string;
+        args: Record<string, unknown>;
+        result?: unknown;
+    }>;
+    // Plan/_spec embedding for high-fidelity in-chat viewing
+    embeddedPlan?: {
+        type: 'spec' | 'plan';
+        title: string;
+        filePath: string;
+        content: string;
+        annotations?: Array<{
+            line: number;
+            text: string;
+            type: 'question' | 'suggestion' | 'approved' | 'rejected';
+            timestamp: string;
+        }>;
+    };
 }
 
 // ============================================================================
@@ -93,6 +113,8 @@ export interface OperationState {
         count?: number;
         chars?: number;
         cached?: boolean;
+        additions?: number;
+        deletions?: number;
     };
     duration?: number;
     timestamp: Date;
@@ -121,6 +143,13 @@ export interface ContextState {
     isLoading: boolean;
     error: string | null;
     lastUpdated: Date | null;
+}
+
+export interface TaskItem {
+    id: string;
+    description: string;
+    status: 'pending' | 'done';
+    order: number;
 }
 
 export interface UploadProgress {
@@ -154,6 +183,8 @@ export interface TraceFilter {
 // UI State
 // ============================================================================
 
+export type TabType = 'chat' | 'context' | 'traces' | 'workspace';
+
 export interface TabState {
     activeTab: 'chat' | 'context' | 'traces';
     setActiveTab: (tab: 'chat' | 'context' | 'traces') => void;
@@ -184,8 +215,23 @@ export interface ThemeState {
 // Session State
 // ============================================================================
 
+export interface Project {
+    projectId: string;
+    name: string;
+    rootPath: string;
+    createdAt: Date;
+}
+
+export interface ProjectState {
+    projects: Project[];
+    currentProject: Project | null;
+    isLoading: boolean;
+    error: string | null;
+}
+
 export interface SessionState {
     sessionId: string | null;
+    projectId: string | null;
     createdAt: Date | null;
     isInitialized: boolean;
     isLoading: boolean;
@@ -198,10 +244,10 @@ export interface SessionState {
 
 export interface SSEHandlers {
     onRunStarted?: (data: { runId: string; queryPreview: string }) => void;
-    onOperationStarted?: (data: { operation: string; paramCount: number }) => void;
-    onOperationCompleted?: (data: { operation: string; resultMeta: Record<string, unknown>; duration: number }) => void;
+    onOperationStarted?: (data: { operation: string; params: Record<string, unknown> }) => void;
+    onOperationCompleted?: (data: { operation: string; resultMeta: Record<string, unknown>; duration: number; result?: unknown }) => void;
     onFinalAnswer?: (data: { answer?: string; answerLength: number }) => void;
-    onComplete?: (data: { runId: string; status: string; finalAnswer: string | null; entriesCreated: string[]; indexSnapshotCreated: boolean; compactionTriggered: boolean }) => void;
+    onComplete?: (data: { runId: string; status: string; runStatus?: string; finalAnswer: string | null; entriesCreated: string[]; indexSnapshotCreated: boolean; compactionTriggered: boolean }) => void;
     onRunFinished?: (data: { status: RunTrace['status']; totalTime: number; totalOps: number; totalSubcalls: number; entriesCreated: number }) => void;
     onError?: (data: { code: string; message: string }) => void;
     onBudgetWarning?: (data: { percentUsed: number; limitType: string; remaining: number }) => void;

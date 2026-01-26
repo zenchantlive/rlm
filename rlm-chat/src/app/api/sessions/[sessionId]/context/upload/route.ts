@@ -108,11 +108,11 @@ export async function POST(
             );
         }
 
+        // 3. Store in External Context Store (RLM Persistent SQLite)
         const contextStore = getContextStore();
-
-        // Chunk and upload
         const entryIds = await contextStore.chunkDocument(
             sessionId,
+            session.projectId,
             text,
             source,
             MAX_CHUNK_SIZE

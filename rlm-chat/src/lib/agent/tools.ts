@@ -99,5 +99,91 @@ export const REPL_TOOLS: ToolDefinition[] = [
             },
             required: ['entryId', 'start', 'length']
         }
+    },
+    {
+        name: 'list_files',
+        description: 'List files in the current working directory or a specified subdirectory of the project.',
+        parameters: {
+            type: 'object',
+            properties: {
+                path: { type: 'string', description: 'Relative path to list (default: ".")' }
+            }
+        }
+    },
+    {
+        name: 'read_file',
+        description: 'Read a file. If small, returns content. If large (>2000 chars), stores in context and returns entryId.',
+        parameters: {
+            type: 'object',
+            properties: {
+                path: { type: 'string', description: 'Relative path to the file.' }
+            },
+            required: ['path']
+        }
+    },
+    {
+        name: 'write_file',
+        description: 'Write content to a file. Overwrites existing content. Creates a context entry for history.',
+        parameters: {
+            type: 'object',
+            properties: {
+                path: { type: 'string', description: 'Relative path to the file.' },
+                content: { type: 'string', description: 'The full content to write.' }
+            },
+            required: ['path', 'content']
+        }
+    },
+    {
+        name: 'run_shell',
+        description: 'Execute a terminal command within the project workspace. Restricted to node, bun, npm, ls, cat, and mkdir.',
+        parameters: {
+            type: 'object',
+            properties: {
+                command: { type: 'string', description: 'The command string to execute.' }
+            },
+            required: ['command']
+        }
+    },
+    {
+        name: 'task_initialize',
+        description: 'Initialize the project task registry. This overwrites any existing tasks. Use this during the planning phase to lock in your implementation steps.',
+        parameters: {
+            type: 'object',
+            properties: {
+                tasks: { 
+                    type: 'array', 
+                    items: { type: 'string' },
+                    description: 'List of task descriptions in implementation order.' 
+                }
+            },
+            required: ['tasks']
+        }
+    },
+    {
+        name: 'task_get_next',
+        description: 'Retrieve your current active task from the registry. Always call this at the start of an execution turn to ensure you are working on the right objective.',
+        parameters: {
+            type: 'object',
+            properties: {}
+        }
+    },
+    {
+        name: 'task_complete',
+        description: 'Mark the current active task as completed in the database. Call this immediately after finishing a checklist item.',
+        parameters: {
+            type: 'object',
+            properties: {
+                taskId: { type: 'string', description: 'The UUID of the task being completed.' }
+            },
+            required: ['taskId']
+        }
+    },
+    {
+        name: 'get_all_tasks',
+        description: 'Retrieve the entire project checklist from the database.',
+        parameters: {
+            type: 'object',
+            properties: {}
+        }
     }
 ];

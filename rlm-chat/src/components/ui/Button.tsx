@@ -10,7 +10,7 @@
 import React from 'react';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-    variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+    variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'success' | 'warning';
     size?: 'sm' | 'md' | 'lg';
     loading?: boolean;
     icon?: React.ReactNode;
@@ -36,6 +36,16 @@ const variantStyles = {
     ghost: [
         'bg-transparent hover:bg-slate-800 text-slate-300',
         'border border-transparent',
+    ].join(' '),
+    success: [
+        'bg-emerald-600 hover:bg-emerald-500 text-white',
+        'border border-emerald-500',
+        'shadow-sm shadow-emerald-900/20',
+    ].join(' '),
+    warning: [
+        'bg-amber-600 hover:bg-amber-500 text-white',
+        'border border-amber-500',
+        'shadow-sm shadow-amber-900/20',
     ].join(' '),
 };
 

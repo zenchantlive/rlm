@@ -1,13 +1,24 @@
-// src/lib/engine/rlm-engine.ts
-
+import path from 'path';
 import crypto from 'crypto';
+import { readFile } from 'fs/promises';
+import { resolveSandboxPath } from '../utils/sandbox-fs';
 import { getContextStore, ContextStore, RunBudget, ContextEntry } from '../db/context-store';
 import { OpenRouterClient } from '../llm/openrouter-client';
 import { LLMClient, LLMMessage, ToolDefinition } from '../llm/types';
 import { ToolRuntime } from '../runtime/tool-runtime';
 import { Budget } from '../runtime/budget';
 import { extractFinalAnswer } from '../agent/final-parser';
-import { ROOT_SYSTEM_PROMPT, COMPACTION_PROMPT } from '../agent/prompts';
+import { 
+    ROOT_SYSTEM_PROMPT, 
+    CHAT_SYSTEM_PROMPT, 
+    COMPACTION_PROMPT,
+    SYSTEM_CORE,
+    PLANNING_PROMPT,
+    EXECUTION_PROMPT,
+    REVISION_PROMPT,
+    PIVOT_INJECTION
+} from '../agent/prompts';
+import { ExecutionMode } from './types';
 import { REPL_TOOLS } from '../agent/tools';
 import { IndexingService } from '../indexing/indexing-service';
 import { CancellationToken, CancellationError } from './cancellation';
@@ -21,10 +32,10 @@ import {
 
 // Default budget configuration
 const DEFAULT_BUDGET: RunBudget = {
-    maxIterations: 8,
-    maxSubcalls: 40,
+    maxIterations: 50, // Increased to prevent premature cutoff, relying on prompt to stop loops
+    maxSubcalls: 100,
     maxInputCharsPerSubcall: 200000,
-    maxRuntimeMs: 90000,
+    maxRuntimeMs: 300000, // 5 minutes
     usedIterations: 0,
     usedSubcalls: 0,
     usedInputChars: 0,
@@ -40,7 +51,7 @@ const DEFAULT_CONFIG: RLMEngineConfig = {
     defaultBudget: DEFAULT_BUDGET
 };
 
-/**
+    /**
  * RLMEngine orchestrates the Recursive Language Model conversation loop.
  * It manages the root agent, tool execution, and context growth.
  */
@@ -65,16 +76,109 @@ export class RLMEngine {
     }
 
     /**
+     * Detect execution mode from user query.
+     * - Engineer mode: coding tasks, file operations, project work
+     * - Chat mode: Q&A, explanations, clarifications
+     */
+    detectExecutionMode(query: string): ExecutionMode {
+        const lowerQuery = query.toLowerCase().trim();
+
+        // Check for explicit mode hints
+        if (lowerQuery.startsWith('[engineer]') || lowerQuery.startsWith('[build]')) {
+            return 'engineer';
+        }
+        if (lowerQuery.startsWith('[chat]') || lowerQuery.startsWith('[ask]')) {
+            return 'chat';
+        }
+
+        // Engineer mode triggers
+        const engineerTriggers = [
+            // Action verbs for building/creating
+            'build', 'create', 'make', 'implement', 'add', 'write', 'edit', 'modify',
+            'fix', 'refactor', 'debug', 'optimize', 'design', 'architect', 'setup',
+            'configure', 'deploy', 'install', 'update', 'change', 'remove', 'delete',
+            // Project keywords
+            'project', 'feature', 'component', 'function', 'class', 'api', 'endpoint',
+            'database', 'test', 'spec', 'plan', 'todo', 'task',
+            // File extensions
+            '.ts', '.js', '.tsx', '.jsx', '.html', '.css', '.py', '.java', '.go', '.rs'
+        ];
+
+        for (const trigger of engineerTriggers) {
+            if (lowerQuery.includes(trigger)) {
+                return 'engineer';
+            }
+        }
+
+        // Chat mode triggers (pure Q&A, no action needed)
+        const chatTriggers = [
+            // Question words
+            'what is', 'what are', 'what does', 'what was', 'what\'s',
+            'how to', 'how does', 'how can', 'how do', 'how is', 'how are',
+            'why is', 'why does', 'why are', 'why did',
+            'when is', 'when does', 'when did', 'when was',
+            'where is', 'where does', 'where can',
+            'who is', 'who are', 'who does',
+            'which is', 'which are',
+            // Clarification requests
+            'explain', 'describe', 'help me understand', 'tell me about',
+            'difference between', 'compare', 'versus', 'vs ',
+            // General knowledge
+            'define', 'meaning', 'definition', 'example'
+        ];
+
+        // Only trigger chat mode for short queries (<100 chars) with question patterns
+        if (query.length < 100) {
+            for (const trigger of chatTriggers) {
+                if (lowerQuery.includes(trigger)) {
+                    return 'chat';
+                }
+            }
+        }
+
+        // Default to engineer mode (safer for a coding assistant)
+        return 'engineer';
+    }
+
+    /**
+     * Get system prompt based on execution mode and project state.
+     */
+    async getSystemPrompt(mode: ExecutionMode, goal: string, toolRuntime: ToolRuntime, isPivot: boolean): Promise<string> {
+        if (mode === 'chat') return CHAT_SYSTEM_PROMPT;
+
+        const core = SYSTEM_CORE(goal);
+
+        if (isPivot) return core + REVISION_PROMPT;
+
+        // Check HARD STATE Task Registry to determine mission
+        try {
+            const nextTask = this.contextStore.getNextTask(toolRuntime.project.projectId);
+            if (nextTask) {
+                const missionNotice = `\n### [MISSION] YOUR CURRENT TASK IS: ${nextTask.description}\n` +
+                                     `You MUST implement this task now. Use 'task_complete' with ID "${nextTask.taskId}" once done.\n`;
+                return core + EXECUTION_PROMPT + missionNotice;
+            }
+        } catch (err) {
+            console.error('[RLMEngine] Error fetching next task:', err);
+        }
+
+        return core + PLANNING_PROMPT;
+    }
+
+    /**
      * Initialize a new run with fresh budget and state.
      */
-    initializeRun(sessionId: string, query: string): RLMRun {
+    initializeRun(sessionId: string, projectId: string, query: string): RLMRun {
         const runId = crypto.randomUUID();
         const now = Date.now();
+        const mode = this.detectExecutionMode(query);
 
         return {
             runId,
             sessionId,
+            projectId,
             query,
+            mode,
             operations: [],
             budget: {
                 ...this.config.defaultBudget,
@@ -95,54 +199,79 @@ export class RLMEngine {
      */
     async executeRun(
         sessionId: string,
+        projectId: string,
         query: string,
         options?: {
             cancellationToken?: CancellationToken;
             onProgress?: RunProgressCallback;
+            skipGating?: boolean;
         }
     ): Promise<RLMRunResult> {
-        const run = this.initializeRun(sessionId, query);
-        const cancellationToken = options?.cancellationToken ?? new CancellationToken(
-            this.config.defaultBudget.maxRuntimeMs
-        );
         const onProgress = options?.onProgress;
-
-        // Create budget tracker
-        const budget = new Budget(run.budget);
-
-        // Create tool runtime
-        const toolRuntime = new ToolRuntime(
-            this.contextStore,
-            this.llmClient,
-            budget,
-            { model: this.config.subModel, temperature: 0.5 }
-        );
-
-        // Emit run started event
-        onProgress?.({
-            type: 'run_started',
-            data: { runId: run.runId, query }
-        });
+        let run: RLMRun | undefined;
+        let budget: Budget | undefined;
+        let cancellationToken: CancellationToken | undefined;
 
         try {
+            // 1. Resolve Project (Safely inside try)
+            const project = this.contextStore.getProject(projectId);
+            if (!project) {
+                throw new Error(`Project not found: ${projectId}`);
+            }
+
+            // 2. Initialize Run
+            run = this.initializeRun(sessionId, projectId, query);
+            
+            cancellationToken = options?.cancellationToken ?? new CancellationToken(
+                this.config.defaultBudget.maxRuntimeMs
+            );
+
+            // 3. Create budget tracker
+            budget = new Budget(run.budget);
+
+            // 4. Create tool runtime with project scoping
+            const toolRuntime = new ToolRuntime(
+                this.contextStore,
+                this.llmClient,
+                budget,
+                { model: this.config.subModel, temperature: 0.5 },
+                { projectId: project.projectId, rootPath: project.rootPath }
+            );
+
+            // Emit run started event
+            onProgress?.({
+                type: 'run_started',
+                data: { runId: run.runId, query }
+            });
+
             // Check for immediate cancellation
             if (cancellationToken.isCancelled) {
                 run.status = 'canceled';
             } else {
                 // Main execution loop
-                await this.runLoop(run, toolRuntime, budget, cancellationToken, onProgress);
+                await this.runLoop(run, toolRuntime, budget, cancellationToken, onProgress, options?.skipGating);
             }
         } catch (error) {
             if (error instanceof CancellationError) {
-                run.status = 'canceled';
+                if (run) run.status = 'canceled';
             } else {
-                run.status = 'error';
-                run.error = error instanceof Error ? error.message : 'Unknown error';
+                if (run) {
+                    run.status = 'error';
+                    run.error = error instanceof Error ? error.message : 'Unknown error';
+                }
                 console.error('RLM run error:', error);
+                
+                // If we didn't even get to create a run, emit a high-level error
+                if (!run) {
+                    onProgress?.({
+                        type: 'error',
+                        data: { message: error instanceof Error ? error.message : 'Failed to initialize run' }
+                    });
+                }
             }
         } finally {
             // Cleanup cancellation token
-            cancellationToken.cleanup();
+            cancellationToken?.cleanup();
         }
 
         // Commit context entries if run completed successfully
@@ -150,11 +279,17 @@ export class RLMEngine {
         let indexSnapshotCreated = false;
         let compactionTriggered = false;
 
-        if (run.status === 'complete' && run.finalAnswer) {
+        // If run doesn't exist (failed at project resolution), return an empty result early
+        if (!run) {
+            throw new Error('Run initialization failed.');
+        }
+
+        if ((run.status === 'complete' || run.status === 'awaiting_approval') && run.finalAnswer) {
             // Note: Context commit should ideally be a single transaction
             // We'll wrap these in a transaction in commitRunToContext
             const commitResult = await this.commitRunToContext(
                 sessionId,
+                projectId,
                 query,
                 run.finalAnswer,
                 run.runId
@@ -177,9 +312,10 @@ export class RLMEngine {
         // Store run trace
         this.contextStore.createRunTrace({
             sessionId,
+            projectId,
             query,
             status: run.status,
-            budget: budget.getConfig(),
+            budget: budget ? budget.getConfig() : this.config.defaultBudget,
             operations: run.operations as RLMOperation[],
             modelConfig: run.modelConfig,
             finalAnswer: run.finalAnswer
@@ -192,6 +328,18 @@ export class RLMEngine {
             compactionTriggered
         };
     }
+    /**
+     * Get the project anchor intent from context store.
+     */
+    private async getProjectAnchor(sessionId: string, projectId: string): Promise<string | null> {
+        const entries = this.contextStore.listEntries(sessionId, {
+            projectId,
+            type: 'turn_user',
+            limit: 1,
+            newest_first: false // Oldest first is the original intent
+        });
+        return entries.length > 0 ? entries[0].text : null;
+    }
 
     /**
      * Main RLM loop: call LLM → execute tools → check for FINAL → repeat.
@@ -201,12 +349,30 @@ export class RLMEngine {
         toolRuntime: ToolRuntime,
         budget: Budget,
         cancellationToken: CancellationToken,
-        onProgress?: RunProgressCallback
+        onProgress?: RunProgressCallback,
+        skipGating?: boolean
     ): Promise<void> {
+        // 1. Pivot Detection
+        const pivotKeywords = ['actually', 'wait', 'change', 'new requirement', 'new task', 'stop', 'instead', 'different'];
+        const isPivot = pivotKeywords.some(kw => run.query.toLowerCase().includes(kw));
+
+        // 2. Resolve Project Anchor (Original Intent)
+        const anchorGoal = await this.getProjectAnchor(run.sessionId, run.projectId) || run.query;
+
+        // 3. Select System Prompt based on REAL state
+        const systemPrompt = await this.getSystemPrompt(run.mode, anchorGoal, toolRuntime, isPivot);
+        
         const messages: LLMMessage[] = [
-            { role: 'system', content: ROOT_SYSTEM_PROMPT },
-            { role: 'user', content: run.query }
+            { role: 'system', content: systemPrompt }
         ];
+
+        // 4. Inject PIVOT notice if needed
+        if (isPivot) {
+            messages.push({
+                role: 'system',
+                content: PIVOT_INJECTION
+            });
+        }
 
         const tools: ToolDefinition[] = REPL_TOOLS;
 
@@ -218,12 +384,22 @@ export class RLMEngine {
             budget.recordIteration();
             run.budget = budget.getConfig();
 
-            // Budget Pressure: If we are running low on iterations, force the model to wrap up
+            // Soft Limit / Loop Detection (at 15 iterations)
+            if (run.budget.usedIterations === 15) {
+                 messages.push({
+                    role: 'system',
+                    content: `[SYSTEM NOTICE] You have used 15 iterations.
+                    - If you are stuck in a loop (e.g., calling 'list_files' repeatedly), STOP and ask the user for clarification.
+                    - If you are making complex progress, you may continue, but please verify your strategy.`
+                });
+            }
+
+            // Budget Pressure (approaching hard limit)
             const remainingIterations = run.budget.maxIterations - run.budget.usedIterations;
             if (remainingIterations <= 2) {
                 messages.push({
                     role: 'system',
-                    content: `WARNING: You have only ${remainingIterations} iterations remaining. You MUST stop searching and provide your Final Answer now based on the information you have found so far. Do not call any more tools unless absolutely necessary. Output FINAL(...) now.`
+                    content: `WARNING: Critical iteration limit approaching (${remainingIterations} left). You MUST conclude your task immediately. Output FINAL(...) now.`
                 });
             }
 
@@ -283,6 +459,48 @@ export class RLMEngine {
                         tool_call_id: toolCall.id,
                         name: toolCall.function.name
                     });
+
+                    // GATING LOGIC: If a spec or plan was written, PAUSE the loop.
+                    if (toolCall.function.name === 'write_file' && !skipGating) {
+                        const args = JSON.parse(toolCall.function.arguments);
+                        const rawPath = args.path || '';
+                        
+                        // Robust path normalization
+                        // 1. Standardize slashes
+                        let p = rawPath.replace(/\\/g, '/');
+                        // 2. Normalize traversal
+                        p = path.normalize(p).replace(/\\/g, '/');
+                        
+                        // 3. Recursively strip prefixes
+                        let normalizedPath = p;
+                        let changed = true;
+                        while (normalizedPath && changed) {
+                            const original = normalizedPath;
+                            normalizedPath = normalizedPath
+                                .replace(/^\.\//, '')
+                                .replace(/^\//, '')
+                                .replace(/^workspace\//i, '');
+                            changed = normalizedPath !== original;
+                        }
+                        
+                        const lowerPath = normalizedPath.toLowerCase();
+
+                        // ONLY gate on specs or plans. 
+                        // Do NOT gate on TODO.md updates or general file writes.
+                        const isPlanningFile = lowerPath.startsWith('specs/') || lowerPath.startsWith('plans/');
+
+                        if (isPlanningFile) {
+                            console.log(`[RLMEngine] Gating active: detected write to ${normalizedPath}. Pausing for approval.`);
+                            run.status = 'awaiting_approval';
+                            run.finalAnswer = `I have generated the ${lowerPath.startsWith('specs/') ? 'specification' : 'implementation plan'}. Please review it in the workspace and click **Approve & Execute** to proceed.`;
+                            return; // Hard exit from runLoop
+                        }
+                    }
+                }
+
+                // AFTER tool calls, check if we were gated during tool execution
+                if (run.status === 'awaiting_approval') {
+                    return;
                 }
             }
 
@@ -380,6 +598,44 @@ export class RLMEngine {
         args: Record<string, unknown>
     ): Promise<unknown> {
         switch (toolName) {
+            case 'read_file':
+                const readPath = args.path as string;
+                if (readPath.toLowerCase().endsWith('todo.md')) {
+                    // INTERCEPT: Return database state instead of file content
+                    const tasks = this.contextStore.getAllTasks(toolRuntime.project.projectId);
+                    if (tasks.length === 0) return { status: "read", content: "# TODO\n\nNo tasks initialized. Use 'task_initialize'." };
+                    
+                    let md = "# Project Checklist\n\n";
+                    tasks.forEach(t => {
+                        md += `- [${t.status === 'done' ? 'x' : ' '}] ${t.description}\n`;
+                    });
+                    return { status: "read", content: md };
+                }
+                return toolRuntime.read_file(
+                    sessionId,
+                    args.path as string
+                );
+
+            case 'write_file':
+                const writePath = args.path as string;
+                if (writePath.toLowerCase().endsWith('todo.md')) {
+                    // INTERCEPT: Forbid manual writes
+                    return { 
+                        error: "Manual writes to TODO.md are FORBIDDEN. You must use 'task_initialize' or 'task_complete' to manage the project state." 
+                    };
+                }
+                return toolRuntime.write_file(
+                    sessionId,
+                    args.path as string,
+                    args.content as string
+                );
+
+            case 'run_shell':
+                return toolRuntime.run_shell(
+                    sessionId,
+                    args.command as string
+                );
+
             case 'context_stats':
                 return toolRuntime.context_stats(sessionId);
 
@@ -437,6 +693,43 @@ export class RLMEngine {
                     args.length as number
                 );
 
+            case 'list_files':
+                return toolRuntime.list_files(
+                    sessionId,
+                    args.path as string | undefined
+                );
+
+            case 'read_file':
+                return toolRuntime.read_file(
+                    sessionId,
+                    args.path as string
+                );
+
+            case 'write_file':
+                return toolRuntime.write_file(
+                    sessionId,
+                    args.path as string,
+                    args.content as string
+                );
+
+            case 'task_initialize':
+                return toolRuntime.task_initialize(
+                    sessionId,
+                    args.tasks as string[]
+                );
+
+            case 'task_get_next':
+                return toolRuntime.task_get_next(sessionId);
+
+            case 'task_complete':
+                return toolRuntime.task_complete(
+                    sessionId,
+                    args.taskId as string
+                );
+
+            case 'get_all_tasks':
+                return toolRuntime.get_all_tasks(sessionId);
+
             default:
                 throw new Error(`Unknown tool: ${toolName}`);
         }
@@ -447,6 +740,7 @@ export class RLMEngine {
      */
     private async commitRunToContext(
         sessionId: string,
+        projectId: string,
         userQuery: string,
         assistantAnswer: string,
         runId: string
@@ -467,6 +761,7 @@ export class RLMEngine {
                 // Add user entry
                 const userEntry = this.contextStore.addEntrySync({
                     sessionId,
+                    projectId,
                     type: 'turn_user',
                     turnId: nextTurnId,
                     source: 'chat',
@@ -483,6 +778,7 @@ export class RLMEngine {
                 // Add assistant entry
                 const assistantEntry = this.contextStore.addEntrySync({
                     sessionId,
+                    projectId,
                     type: 'turn_assistant',
                     turnId: nextTurnId,
                     source: 'chat',
@@ -532,9 +828,9 @@ export class RLMEngine {
      * Compact the context by summarizing old turns.
      * Takes the oldest 20 turns that haven't been summarized yet.
      */
-    private async compactContext(sessionId: string, runtime: ToolRuntime): Promise<void> {
+    private async compactContext(sessionId: string, projectId: string, runtime: ToolRuntime): Promise<void> {
         // Find segments that need compaction
-        const entries = this.contextStore.listEntries(sessionId, {
+        const compactionEntries = this.contextStore.listEntries(sessionId, {
             type: 'turn_user', // We use turn_user to identify turns
             limit: 200,
             newest_first: false // Oldest first
@@ -542,7 +838,7 @@ export class RLMEngine {
 
         // Filter out entries that are already superseded
         // Explicitly type validTurns to avoid 'never[]' inference
-        const validTurns: ContextEntry[] = entries.filter(e => !e.meta.supersededBy);
+        const validTurns: ContextEntry[] = compactionEntries.filter(e => !e.meta.supersededBy);
 
         if (validTurns.length < 20) {
             return; // Not enough turns to compact
@@ -575,6 +871,7 @@ export class RLMEngine {
         this.contextStore.runInTransaction(() => {
             const summaryEntry = this.contextStore.addEntrySync({
                 sessionId,
+                projectId,
                 type: 'summary',
                 source: 'compaction_engine',
                 text: summaryText,
@@ -620,11 +917,28 @@ export class RLMEngine {
     }> {
         const contextStore = getContextStore();
 
-        // Check if compaction is needed
-        const stats = contextStore.getStats(sessionId);
+        // 1. Resolve Session to get ProjectId
+        const session = contextStore.getSession(sessionId);
+        if (!session) return { compacted: false };
+        const projectId = session.projectId;
+
+        // 2. Check if compaction is needed (Scoped to Project)
+        const stats = contextStore.getStats(sessionId, projectId);
         const COMPACTION_THRESHOLD = 50000; // 50k chars
 
         if (!force && stats.totalChars <= COMPACTION_THRESHOLD) {
+            return { compacted: false };
+        }
+
+        // 3. Find manual entries (Scoped to Project)
+        const manualEntries = contextStore.listEntries(sessionId, {
+            projectId,
+            type: 'turn_user',
+            limit: 1,
+            newest_first: true
+        });
+
+        if (manualEntries.length === 0) {
             return { compacted: false };
         }
 
@@ -634,21 +948,23 @@ export class RLMEngine {
             contextStore,
             this.llmClient,
             compactionBudget,
-            { model: this.config.subModel, temperature: 0.3 }
+            { model: this.config.subModel, temperature: 0.3 },
+            { projectId, rootPath: '.' }
         );
 
         // Call private compaction logic
-        await this.compactContext(sessionId, compactionRuntime);
+        await this.compactContext(sessionId, projectId, compactionRuntime);
 
-        // Find the summary entry we just created
-        const entries = contextStore.listEntries(sessionId, {
+        // Find the summary entry we just created (Scoped to Project)
+        const summaryEntries = contextStore.listEntries(sessionId, {
+            projectId,
             type: 'summary',
             limit: 1,
             newest_first: true
         });
 
-        if (entries.length > 0) {
-            const summary = entries[0];
+        if (summaryEntries.length > 0) {
+            const summary = summaryEntries[0];
             return {
                 compacted: true,
                 summaryEntryId: summary.entryId,

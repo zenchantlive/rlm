@@ -15,21 +15,30 @@ export interface ContextMeta {
     [key: string]: string | number | string[] | boolean | undefined;
 }
 
-export interface ContextEntry {
-    entryId: string;
-    sessionId: string;
+export interface Project {
+    projectId: string;
+    name: string;
+    rootPath: string;
     createdAt: string;
-    type: 'doc_chunk' | 'turn_user' | 'turn_assistant' | 'summary' | 'index_v1' | 'system_meta';
-    turnId?: number;
-    source: string;
-    text: string;
-    meta: ContextMeta;
 }
 
 export interface Session {
     sessionId: string;
+    projectId: string;
     createdAt: string;
     activeContextVersion: number;
+}
+
+export interface ContextEntry {
+    entryId: string;
+    sessionId: string;
+    projectId: string;
+    createdAt: string;
+    type: 'doc_chunk' | 'turn_user' | 'turn_assistant' | 'summary' | 'index_v1' | 'system_meta' | 'file_diff';
+    turnId?: number;
+    source: string;
+    text: string;
+    meta: ContextMeta;
 }
 
 export interface RunBudget {
@@ -67,10 +76,11 @@ export interface ModelConfig {
 export interface RunTrace {
     runId: string;
     sessionId: string;
+    projectId: string;
     startedAt: string;
     endedAt?: string;
     query: string;
-    status: 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded';
+    status: 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded' | 'awaiting_approval';
     budget: RunBudget;
     operations: RunOperation[];
     modelConfig: ModelConfig;
@@ -86,10 +96,34 @@ export interface ContextStats {
 }
 
 export interface ListEntriesOptions {
+    projectId: string; // MANDATORY for vault isolation
     type?: string;
     limit?: number;
     offset?: number;
     newest_first?: boolean;
+}
+
+export type TaskStatus = 'pending' | 'done';
+
+export interface Task {
+    taskId: string;
+    projectId: string;
+    description: string;
+    status: TaskStatus;
+    displayOrder: number;
+    createdAt: string;
+}
+
+/**
+ * Database row types for tasks
+ */
+interface TaskRow {
+    task_id: string;
+    project_id: string;
+    description: string;
+    status: string;
+    display_order: number;
+    created_at: string;
 }
 
 /**
@@ -98,6 +132,7 @@ export interface ListEntriesOptions {
 interface ContextEntryRow {
     entry_id: string;
     session_id: string;
+    project_id: string;
     created_at: string;
     type: ContextEntry['type'];
     turn_id: number | null;
@@ -112,6 +147,7 @@ interface ContextEntryRow {
 interface RunTraceRow {
     run_id: string;
     session_id: string;
+    project_id: string;
     started_at: string;
     ended_at: string | null;
     query: string;
@@ -122,14 +158,36 @@ interface RunTraceRow {
     final_answer: string | null;
 }
 
+/**
+ * Database row types for projects
+ */
+interface ProjectRow {
+    project_id: string;
+    name: string;
+    root_path: string;
+    created_at: string;
+}
+
+/**
+ * Database row types for sessions
+ */
+interface SessionRow {
+    session_id: string;
+    project_id: string;
+    created_at: string;
+    active_context_version: number;
+}
+
 export class ContextStore {
     private db: Database.Database;
 
     constructor(dbPath: string = './data/rlm-chat.db') {
-        // Ensure data directory exists
-        const dataDir = path.dirname(dbPath);
-        if (!fs.existsSync(dataDir)) {
-            fs.mkdirSync(dataDir, { recursive: true });
+        // Ensure data directory exists (skip for in-memory DB)
+        if (dbPath !== ':memory:') {
+            const dataDir = path.dirname(dbPath);
+            if (!fs.existsSync(dataDir)) {
+                fs.mkdirSync(dataDir, { recursive: true });
+            }
         }
 
         this.db = new Database(dbPath);
@@ -139,9 +197,6 @@ export class ContextStore {
             const migrationsDir = path.join(process.cwd(), 'src/lib/db/migrations');
             const migrationManager = new MigrationManager(dbPath, migrationsDir);
             migrationManager.migrate();
-            // Note: Don't close migrationManager - it shares the same DB connection
-            // and closing it would invalidate this.db
-
             // Enable foreign keys for cascading deletes
             this.db.pragma('foreign_keys = ON');
         } catch (error) {
@@ -150,15 +205,55 @@ export class ContextStore {
         }
     }
 
+    // Project operations
+    createProject(name: string, rootPath: string): Project {
+        const projectId = crypto.randomUUID();
+        const createdAt = new Date().toISOString();
+        const stmt = this.db.prepare(`
+            INSERT INTO projects (project_id, name, root_path, created_at)
+            VALUES (?, ?, ?, ?)
+        `);
+        stmt.run(projectId, name, rootPath, createdAt);
+
+        return { projectId, name, rootPath, createdAt };
+    }
+
+    listProjects(): Project[] {
+        const stmt = this.db.prepare('SELECT * FROM projects ORDER BY created_at DESC');
+        const rows = stmt.all() as ProjectRow[];
+        return rows.map(row => ({
+            projectId: row.project_id,
+            name: row.name,
+            rootPath: row.root_path,
+            createdAt: row.created_at
+        }));
+    }
+
+    getProject(projectId: string): Project | null {
+        const stmt = this.db.prepare('SELECT * FROM projects WHERE project_id = ?');
+        const row = stmt.get(projectId) as ProjectRow | undefined;
+        if (!row) return null;
+        return {
+            projectId: row.project_id,
+            name: row.name,
+            rootPath: row.root_path,
+            createdAt: row.created_at
+        };
+    }
+
     // Context entry operations
     private generateHash(text: string): string {
         return crypto.createHash('sha256').update(text).digest('hex');
     }
 
     private validateEntry(entry: Omit<ContextEntry, 'entryId' | 'createdAt'>): void {
-        const validTypes = ['doc_chunk', 'turn_user', 'turn_assistant', 'summary', 'index_v1', 'system_meta'];
+        const validTypes = ['doc_chunk', 'turn_user', 'turn_assistant', 'summary', 'index_v1', 'system_meta', 'file_diff'];
         if (!validTypes.includes(entry.type)) {
             throw new Error(`Invalid entry type: ${entry.type}`);
+        }
+
+        if (!entry.projectId) {
+            throw new Error('projectId is required for all entries');
         }
 
         if ((entry.type === 'turn_user' || entry.type === 'turn_assistant') && entry.turnId === undefined) {
@@ -170,7 +265,7 @@ export class ContextStore {
         }
     }
 
-    async chunkDocument(sessionId: string, text: string, source: string, chunkSize = 200000): Promise<string[]> {
+    async chunkDocument(sessionId: string, projectId: string, text: string, source: string, chunkSize = 200000): Promise<string[]> {
         const entryIds: string[] = [];
         const totalLen = text.length;
 
@@ -178,6 +273,7 @@ export class ContextStore {
             const chunk = text.substring(i, i + chunkSize);
             const entry = await this.addEntry({
                 sessionId,
+                projectId,
                 type: 'doc_chunk',
                 source,
                 text: chunk,
@@ -217,13 +313,14 @@ export class ContextStore {
         };
 
         const stmt = this.db.prepare(`
-            INSERT INTO context_entries (entry_id, session_id, created_at, type, turn_id, source, text, meta)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO context_entries (entry_id, session_id, project_id, created_at, type, turn_id, source, text, meta)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         stmt.run(
             entryId,
             entry.sessionId,
+            entry.projectId,
             createdAt,
             entry.type,
             entry.turnId ?? null,
@@ -259,13 +356,14 @@ export class ContextStore {
         };
 
         const stmt = this.db.prepare(`
-            INSERT INTO context_entries (entry_id, session_id, created_at, type, turn_id, source, text, meta)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO context_entries (entry_id, session_id, project_id, created_at, type, turn_id, source, text, meta)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         stmt.run(
             entryId,
             entry.sessionId,
+            entry.projectId,
             createdAt,
             entry.type,
             entry.turnId ?? null,
@@ -288,16 +386,17 @@ export class ContextStore {
     }
 
     // Session management
-    createSession(sessionId: string): Session {
+    createSession(sessionId: string, projectId: string): Session {
         const createdAt = new Date().toISOString();
         const stmt = this.db.prepare(`
-            INSERT INTO sessions (session_id, created_at, active_context_version)
-            VALUES (?, ?, 1)
+            INSERT INTO sessions (session_id, project_id, created_at, active_context_version)
+            VALUES (?, ?, ?, 1)
         `);
-        stmt.run(sessionId, createdAt);
+        stmt.run(sessionId, projectId, createdAt);
 
         return {
             sessionId,
+            projectId,
             createdAt,
             activeContextVersion: 1
         };
@@ -313,11 +412,12 @@ export class ContextStore {
 
     getSession(sessionId: string): Session | null {
         const stmt = this.db.prepare('SELECT * FROM sessions WHERE session_id = ?');
-        const row = stmt.get(sessionId) as { session_id: string; created_at: string; active_context_version: number } | undefined;
+        const row = stmt.get(sessionId) as SessionRow | undefined;
         if (!row) return null;
 
         return {
             sessionId: row.session_id,
+            projectId: row.project_id,
             createdAt: row.created_at,
             activeContextVersion: row.active_context_version
         };
@@ -334,15 +434,22 @@ export class ContextStore {
         return this.rowToContextEntry(row);
     }
 
-    listEntries(sessionId: string, options: ListEntriesOptions = {}): ContextEntry[] {
-        const { type, limit = 50, offset = 0, newest_first = true } = options;
+    listEntries(sessionId: string, options: ListEntriesOptions): ContextEntry[] {
+        const { projectId, type, limit = 50, offset = 0, newest_first = true } = options;
 
-        let sql = 'SELECT * FROM context_entries WHERE session_id = ?';
-        const params: (string | number)[] = [sessionId];
+        let sql = 'SELECT * FROM context_entries WHERE session_id = ? AND project_id = ?';
+        const params: (string | number)[] = [sessionId, projectId];
 
         if (type) {
-            sql += ' AND type = ?';
-            params.push(type);
+            if (type.includes(',')) {
+                const types = type.split(',').map(t => t.trim());
+                const placeholders = types.map(() => '?').join(',');
+                sql += ` AND type IN (${placeholders})`;
+                params.push(...types);
+            } else {
+                sql += ' AND type = ?';
+                params.push(type);
+            }
         }
 
         sql += ` ORDER BY created_at ${newest_first ? 'DESC' : 'ASC'}`;
@@ -392,9 +499,9 @@ export class ContextStore {
     }
 
     // Search operations
-    searchEntriesSubstring(sessionId: string, query: string, types?: string[], limit = 20): ContextEntry[] {
-        let sql = 'SELECT * FROM context_entries WHERE session_id = ?';
-        const params: (string | number)[] = [sessionId];
+    searchEntriesSubstring(sessionId: string, projectId: string, query: string, types?: string[], limit = 20): ContextEntry[] {
+        let sql = 'SELECT * FROM context_entries WHERE session_id = ? AND project_id = ?';
+        const params: (string | number)[] = [sessionId, projectId];
 
         if (types && types.length > 0) {
             const typePlaceholders = types.map(() => '?').join(',');
@@ -415,25 +522,30 @@ export class ContextStore {
     }
 
     // Stats and analytics
-    getStats(sessionId: string): ContextStats {
+    getStats(sessionId: string, projectId?: string): ContextStats {
         // Get total stats
-        const totalStats = this.db.prepare(`
-            SELECT
-                COUNT(*) as entry_count,
-                SUM(LENGTH(text)) as total_chars,
-                MAX(turn_id) as newest_turn_id,
-                MAX(entry_id) as newest_entry_id
-            FROM context_entries
-            WHERE session_id = ?
-        `).get(sessionId) as { entry_count: number; total_chars: number | null; newest_turn_id: number | null; newest_entry_id: string | null };
+        let sql = 'SELECT COUNT(*) as entry_count, SUM(LENGTH(text)) as total_chars, MAX(turn_id) as newest_turn_id, MAX(entry_id) as newest_entry_id FROM context_entries WHERE session_id = ?';
+        const params: string[] = [sessionId];
+
+        if (projectId) {
+            sql += ' AND project_id = ?';
+            params.push(projectId);
+        }
+
+        const totalStats = this.db.prepare(sql).get(...params) as { entry_count: number; total_chars: number | null; newest_turn_id: number | null; newest_entry_id: string | null };
 
         // Get counts by type
-        const typeCounts = this.db.prepare(`
-            SELECT type, COUNT(*) as count
-            FROM context_entries
-            WHERE session_id = ?
-            GROUP BY type
-        `).all(sessionId) as { type: string; count: number }[];
+        let typeSql = 'SELECT type, COUNT(*) as count FROM context_entries WHERE session_id = ?';
+        const typeParams: string[] = [sessionId];
+
+        if (projectId) {
+            typeSql += ' AND project_id = ?';
+            typeParams.push(projectId);
+        }
+
+        typeSql += ' GROUP BY type';
+
+        const typeCounts = this.db.prepare(typeSql).all(...typeParams) as { type: string; count: number }[];
 
         const countsByType: Record<string, number> = {};
         typeCounts.forEach(row => {
@@ -466,13 +578,14 @@ export class ContextStore {
         const startedAt = new Date().toISOString();
 
         const stmt = this.db.prepare(`
-            INSERT INTO run_traces (run_id, session_id, started_at, query, status, budget, operations, model_config, final_answer, ended_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO run_traces (run_id, session_id, project_id, started_at, query, status, budget, operations, model_config, final_answer, ended_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         stmt.run(
             runId,
             run.sessionId,
+            run.projectId,
             startedAt,
             run.query,
             run.status,
@@ -545,14 +658,101 @@ export class ContextStore {
     /**
      * List all sessions in the database.
      */
-    listSessions(): Session[] {
-        const stmt = this.db.prepare('SELECT session_id, created_at, active_context_version FROM sessions ORDER BY created_at DESC');
-        const rows = stmt.all() as Array<Record<string, unknown>>;
+    listSessions(projectId?: string): Session[] {
+        let sql = 'SELECT * FROM sessions';
+        const params: string[] = [];
+        if (projectId) {
+            sql += ' WHERE project_id = ?';
+            params.push(projectId);
+        }
+        sql += ' ORDER BY created_at DESC';
+        const stmt = this.db.prepare(sql);
+        const rows = stmt.all(...params) as SessionRow[];
         return rows.map(row => ({
-            sessionId: row.session_id as string,
-            createdAt: row.created_at as string,
-            activeContextVersion: row.active_context_version as number
+            sessionId: row.session_id,
+            projectId: row.project_id,
+            createdAt: row.created_at,
+            activeContextVersion: row.active_context_version
         }));
+    }
+
+    // Task Registry Operations
+    initializeTasks(projectId: string, taskDescriptions: string[]): void {
+        const now = new Date().toISOString();
+        
+        this.runInTransaction(() => {
+            // 1. Clear existing tasks for this project
+            this.db.prepare('DELETE FROM tasks WHERE project_id = ?').run(projectId);
+
+            // 2. Insert new tasks
+            const stmt = this.db.prepare(`
+                INSERT INTO tasks (task_id, project_id, description, status, display_order, created_at)
+                VALUES (?, ?, ?, 'pending', ?, ?)
+            `);
+
+            taskDescriptions.forEach((desc, index) => {
+                stmt.run(crypto.randomUUID(), projectId, desc, index, now);
+            });
+        });
+    }
+
+    getNextTask(projectId: string): Task | null {
+        const stmt = this.db.prepare(`
+            SELECT * FROM tasks 
+            WHERE project_id = ? AND status = 'pending'
+            ORDER BY display_order ASC
+            LIMIT 1
+        `);
+        const row = stmt.get(projectId) as TaskRow | undefined;
+        if (!row) return null;
+
+        return {
+            taskId: row.task_id,
+            projectId: row.project_id,
+            description: row.description,
+            status: row.status as TaskStatus,
+            displayOrder: row.display_order,
+            createdAt: row.created_at
+        };
+    }
+
+    getAllTasks(projectId: string): Task[] {
+        const stmt = this.db.prepare(`
+            SELECT * FROM tasks 
+            WHERE project_id = ?
+            ORDER BY display_order ASC
+        `);
+        const rows = stmt.all(projectId) as TaskRow[];
+        
+        return rows.map(row => ({
+            taskId: row.task_id,
+            projectId: row.project_id,
+            description: row.description,
+            status: row.status as TaskStatus,
+            displayOrder: row.display_order,
+            createdAt: row.created_at
+        }));
+    }
+
+    toggleTask(taskId: string, completed: boolean): void {
+        const status: TaskStatus = completed ? 'done' : 'pending';
+        const stmt = this.db.prepare(`
+            UPDATE tasks SET status = ? WHERE task_id = ?
+        `);
+        const info = stmt.run(status, taskId);
+        if (info.changes === 0) {
+            throw new Error(`Task ${taskId} not found.`);
+        }
+    }
+
+    markTaskComplete(taskId: string): void {
+        const stmt = this.db.prepare(`
+            UPDATE tasks SET status = 'done' WHERE task_id = ?
+        `);
+        const info = stmt.run(taskId);
+        if (info.changes === 0) {
+            throw new Error(`Task ${taskId} not found in registry.`);
+        }
     }
 
     // Helper methods
@@ -578,6 +778,7 @@ export class ContextStore {
         return {
             entryId: row.entry_id,
             sessionId: row.session_id,
+            projectId: row.project_id,
             createdAt: row.created_at,
             type: row.type,
             turnId: row.turn_id ?? undefined,
@@ -600,6 +801,7 @@ export class ContextStore {
         return {
             runId: row.run_id,
             sessionId: row.session_id,
+            projectId: row.project_id,
             startedAt: row.started_at,
             endedAt: row.ended_at ?? undefined,
             query: row.query,
@@ -622,15 +824,16 @@ export class ContextStore {
     }
 
     /**
-     * Get the raw database connection (internal use only, e.g. tests).
+     * Get the raw database connection (internal use only, e.g. tests or specialized sync).
      */
-    get _rawDb(): Database.Database {
+    get rawDb(): Database.Database {
         return this.db;
     }
 
     // Cleanup
     close(): void {
         this.db.close();
+        (this as any).db = null;
     }
 
     /**

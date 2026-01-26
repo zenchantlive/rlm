@@ -21,7 +21,7 @@ interface UseChatOptions {
 interface UseChatReturn extends ChatState {
     budget: BudgetProgress | null;
     operations: OperationState[];
-    sendMessage: (query: string) => Promise<boolean>;
+    sendMessage: (query: string, options?: { skipGating?: boolean }) => Promise<boolean>;
     cancelRun: () => Promise<void>;
     clearError: () => void;
     resetChat: () => void;
@@ -80,20 +80,35 @@ export function useChat(options: UseChatOptions): UseChatReturn {
             setMessages(prev => [...prev, userMessage, assistantMessage]);
         },
 
-        onOperationStarted: (data: { operation: string; paramCount: number }) => {
+        onOperationStarted: (data: { operation: string; params: Record<string, unknown> }) => {
+            const opId = `op-${Date.now()}-${Math.random().toString(36).slice(2)}`;
             const op: OperationState = {
-                id: `op-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                id: opId,
                 type: data.operation,
                 status: 'started',
-                params: {},
+                params: data.params || {},
                 timestamp: new Date(),
             };
 
             operationsRef.current.set(op.id, op);
             setOperations(prev => [...prev, op]);
+
+            // Add to current assistant message
+            if (currentRunId) {
+                setMessages(prev => prev.map(msg => {
+                    if (msg.id === currentRunId) {
+                        const toolCalls = msg.toolCalls || [];
+                        return {
+                            ...msg,
+                            toolCalls: [...toolCalls, { id: opId, name: data.operation, args: data.params || {} }]
+                        };
+                    }
+                    return msg;
+                }));
+            }
         },
 
-        onOperationCompleted: (data: { operation: string; resultMeta: { count?: number; chars?: number; cached?: boolean }; duration: number }) => {
+        onOperationCompleted: (data: { operation: string; resultMeta: { count?: number; chars?: number; cached?: boolean }; duration: number; result?: unknown }) => {
             // Find and update the operation
             const ops = Array.from(operationsRef.current.values());
             const matchingOp = ops.find(op => op.type === data.operation && op.status === 'started');
@@ -114,6 +129,19 @@ export function useChat(options: UseChatOptions): UseChatReturn {
                 setOperations(prev =>
                     prev.map(op => op.id === matchingOp.id ? updatedOp : op)
                 );
+
+                // Update assistant message tool result
+                if (currentRunId) {
+                    setMessages(prev => prev.map(msg => {
+                        if (msg.id === currentRunId) {
+                            const toolCalls = msg.toolCalls?.map(tc => 
+                                tc.id === matchingOp.id ? { ...tc, result: data.result } : tc
+                            );
+                            return { ...msg, toolCalls };
+                        }
+                        return msg;
+                    }));
+                }
             }
         },
 
@@ -130,18 +158,24 @@ export function useChat(options: UseChatOptions): UseChatReturn {
             }
         },
 
-        onComplete: (data: { runId: string; status: string; finalAnswer: string | null; entriesCreated: string[] }) => {
-            // Fallback: set the final answer content if not already set
-            if (data.finalAnswer && currentRunId) {
-                setMessages(prev =>
-                    prev.map(msg =>
-                        msg.id === currentRunId && !msg.content
-                            ? { ...msg, content: data.finalAnswer! }
-                            : msg
-                    )
-                );
-            }
-        },
+                onComplete: (data: { runId: string; status: string; runStatus?: string; finalAnswer: string | null; entriesCreated: string[]; indexSnapshotCreated: boolean; compactionTriggered: boolean }) => {
+                    setMessages(prev => {
+                        const last = prev[prev.length - 1];
+                        if (last && last.role === 'assistant') {
+                            const updated = [...prev];
+                            updated[updated.length - 1] = {
+                                ...last,
+                                status: 'complete',
+                                runStatus: data.runStatus as 'running' | 'complete' | 'error' | 'canceled' | 'budget_exceeded' | 'awaiting_approval', // Map structured status
+                                content: data.finalAnswer || last.content,
+                            };
+                            return updated;
+                        }
+                        return prev;
+                    });
+                    setIsProcessing(false);
+                },
+
 
         onRunFinished: (data: { status: RunTrace['status']; totalTime: number; totalOps: number; totalSubcalls: number; entriesCreated: number }) => {
             setIsProcessing(false);
@@ -225,6 +259,8 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     const loadHistory = useCallback(async () => {
         if (!sessionId) return;
 
+        console.log('[useChat] Loading history for session:', sessionId);
+
         try {
             const response = await apiClient.getContextEntries(sessionId, {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -264,7 +300,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     }, [sessionId, historyLoaded, loadHistory]);
 
     // Send message
-    const sendMessage = useCallback(async (query: string): Promise<boolean> => {
+    const sendMessage = useCallback(async (query: string, options?: { skipGating?: boolean }): Promise<boolean> => {
         if (!sessionId || isProcessing) {
             return false;
         }
@@ -289,6 +325,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
             const response = await apiClient.sendChat(sessionId, query, {
                 enableStreaming: true,
                 cancellationId: newCancellationId,
+                skipGating: options?.skipGating,
             });
 
             if (response.success) {

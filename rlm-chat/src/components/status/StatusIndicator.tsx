@@ -56,6 +56,11 @@ const statusConfig = {
         variant: 'error' as const,
         description: 'Budget limits reached',
     },
+    awaiting_approval: {
+        label: 'PLAN PENDING',
+        variant: 'info' as const,
+        description: 'Waiting for your review',
+    },
 };
 
 export const StatusIndicator: React.FC<StatusIndicatorProps> = ({

@@ -85,10 +85,10 @@ export function useSSE(
                 handlersRef.current.onRunStarted?.(eventData as { runId: string; queryPreview: string });
                 break;
             case 'operation_started':
-                handlersRef.current.onOperationStarted?.(eventData as { operation: string; paramCount: number });
+                handlersRef.current.onOperationStarted?.(eventData as { operation: string; params: Record<string, unknown> });
                 break;
             case 'operation_completed':
-                handlersRef.current.onOperationCompleted?.(eventData as { operation: string; resultMeta: Record<string, unknown>; duration: number });
+                handlersRef.current.onOperationCompleted?.(eventData as { operation: string; resultMeta: Record<string, unknown>; duration: number; result?: unknown });
                 break;
             case 'final_answer':
                 handlersRef.current.onFinalAnswer?.(eventData as { answer?: string; answerLength: number });
