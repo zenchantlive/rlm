@@ -2,7 +2,7 @@
 
 **"It's turtles all the way down."**
 
-Turtlez is an NPM-based implementation of the **Recursive Language Model (RLM)**, originally developed in Python. It provides a robust, agentic coding experience designed to handle infinite context by recursively managing memory and tool-use.
+Turtlez is an Node-based implementation of the **Recursive Language Model (RLM)**, originally developed in Python. It provides a robust, agentic coding experience designed to handle infinite context by recursively managing memory and tool-use.
 
 ## 🌟 Vision
 
