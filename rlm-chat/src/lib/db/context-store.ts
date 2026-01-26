@@ -103,6 +103,29 @@ export interface ListEntriesOptions {
     newest_first?: boolean;
 }
 
+export type TaskStatus = 'pending' | 'done';
+
+export interface Task {
+    taskId: string;
+    projectId: string;
+    description: string;
+    status: TaskStatus;
+    displayOrder: number;
+    createdAt: string;
+}
+
+/**
+ * Database row types for tasks
+ */
+interface TaskRow {
+    task_id: string;
+    project_id: string;
+    description: string;
+    status: string;
+    display_order: number;
+    created_at: string;
+}
+
 /**
  * Database row types for context_entries
  */
@@ -653,6 +676,56 @@ export class ContextStore {
         }));
     }
 
+    // Task Registry Operations
+    initializeTasks(projectId: string, taskDescriptions: string[]): void {
+        const now = new Date().toISOString();
+        
+        this.runInTransaction(() => {
+            // 1. Clear existing tasks for this project
+            this.db.prepare('DELETE FROM tasks WHERE project_id = ?').run(projectId);
+
+            // 2. Insert new tasks
+            const stmt = this.db.prepare(`
+                INSERT INTO tasks (task_id, project_id, description, status, display_order, created_at)
+                VALUES (?, ?, ?, 'pending', ?, ?)
+            `);
+
+            taskDescriptions.forEach((desc, index) => {
+                stmt.run(crypto.randomUUID(), projectId, desc, index, now);
+            });
+        });
+    }
+
+    getNextTask(projectId: string): Task | null {
+        const stmt = this.db.prepare(`
+            SELECT * FROM tasks 
+            WHERE project_id = ? AND status = 'pending'
+            ORDER BY display_order ASC
+            LIMIT 1
+        `);
+        const row = stmt.get(projectId) as TaskRow | undefined;
+        if (!row) return null;
+
+        return {
+            taskId: row.task_id,
+            projectId: row.project_id,
+            description: row.description,
+            status: row.status as TaskStatus,
+            displayOrder: row.display_order,
+            createdAt: row.created_at
+        };
+    }
+
+    markTaskComplete(taskId: string): void {
+        const stmt = this.db.prepare(`
+            UPDATE tasks SET status = 'done' WHERE task_id = ?
+        `);
+        const info = stmt.run(taskId);
+        if (info.changes === 0) {
+            throw new Error(`Task ${taskId} not found in registry.`);
+        }
+    }
+
     // Helper methods
     private rowToContextEntry(row: ContextEntryRow): ContextEntry {
         let meta: ContextMeta = {
@@ -722,15 +795,16 @@ export class ContextStore {
     }
 
     /**
-     * Get the raw database connection (internal use only, e.g. tests).
+     * Get the raw database connection (internal use only, e.g. tests or specialized sync).
      */
-    get _rawDb(): Database.Database {
+    get rawDb(): Database.Database {
         return this.db;
     }
 
     // Cleanup
     close(): void {
         this.db.close();
+        (this as any).db = null;
     }
 
     /**

@@ -132,5 +132,39 @@ export const REPL_TOOLS: ToolDefinition[] = [
             },
             required: ['path', 'content']
         }
+    },
+    {
+        name: 'task_initialize',
+        description: 'Initialize the project task registry. This overwrites any existing tasks. Use this during the planning phase to lock in your implementation steps.',
+        parameters: {
+            type: 'object',
+            properties: {
+                tasks: { 
+                    type: 'array', 
+                    items: { type: 'string' },
+                    description: 'List of task descriptions in implementation order.' 
+                }
+            },
+            required: ['tasks']
+        }
+    },
+    {
+        name: 'task_get_next',
+        description: 'Retrieve your current active task from the registry. Always call this at the start of an execution turn to ensure you are working on the right objective.',
+        parameters: {
+            type: 'object',
+            properties: {}
+        }
+    },
+    {
+        name: 'task_complete',
+        description: 'Mark the current active task as completed in the database. Call this immediately after finishing a checklist item.',
+        parameters: {
+            type: 'object',
+            properties: {
+                taskId: { type: 'string', description: 'The UUID of the task being completed.' }
+            },
+            required: ['taskId']
+        }
     }
 ];

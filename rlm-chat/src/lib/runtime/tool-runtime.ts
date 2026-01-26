@@ -253,80 +253,184 @@ export class ToolRuntime {
         }
     }
 
-    async write_file(sessionId: string, path: string, content: string) {
-        try {
-            if (this.isBinaryFile(path)) {
-                return { status: "error", error: "Cannot write binary data via write_file. Use a specialized tool for binary assets." };
-            }
-
-            const fullPath = resolveSandboxPath(path, this.project.rootPath);
-            
-            // 1. Capture state BEFORE change for RLM Memory (Diffing)
-            let oldContent = "";
+        async write_file(sessionId: string, path: string, content: string) {
             try {
-                oldContent = await readFile(fullPath, 'utf-8');
-            } catch {
-                oldContent = ""; // New file
-            }
-
-            // 2. Perform the write
-            await writeFile(fullPath, content, 'utf-8');
-            
-            // 3. Store the DIFF in RLM (The "Story" of the file)
-            // Use high-fidelity Unified Diff for existing files
-            const isNewFile = oldContent === "";
-            let diffContent = "";
-            let entryType: 'system_meta' | 'file_diff' = 'system_meta';
-
-            if (isNewFile) {
-                diffContent = `CREATED FILE: ${path} (${content.length} chars)`;
-                entryType = 'system_meta';
-            } else {
-                diffContent = DiffService.createUnifiedDiff(path, oldContent, content);
-                
-                // If the diff is somehow larger than the file (massive rewrite), 
-                // we might want to store a summary instead, but for now we keep the diff 
-                // as it represents the literal 'evolution'.
-                entryType = 'file_diff';
-            }
-
-            const stats = !isNewFile ? DiffService.getDiffStats(diffContent) : { additions: 0, deletions: 0 };
-            console.log(`[DEBUG] Diff stats for ${path}: +${stats.additions}, -${stats.deletions}`);
-
-            await this.contextStore.addEntry({
-                sessionId,
-                projectId: this.project.projectId,
-                type: entryType,
-                source: 'tool_runtime',
-                text: diffContent,
-                meta: { 
-                    path, 
-                    operation: 'write_file',
-                    isNewFile,
-                    additions: stats.additions,
-                    deletions: stats.deletions,
-                    charDelta: content.length - oldContent.length,
-                    charLen: diffContent.length,
-                    tokenEst: Math.ceil(diffContent.length / 4),
-                    hash: crypto.createHash('sha256').update(diffContent).digest('hex').slice(0, 16)
+                if (this.isBinaryFile(path)) {
+                    return { status: "error", error: "Cannot write binary data via write_file. Use a specialized tool for binary assets." };
                 }
-            });
-
-            this.budget.recordSubcall(content.length, 0);
-            return { 
-                success: true, 
-                path, 
-                additions: stats.additions,
-                deletions: stats.deletions,
-                isNewFile,
-                summary: isNewFile ? diffContent : `Updated with ${stats.additions} additions and ${stats.deletions} deletions.`
-            };
-        } catch (error) {
-            return { error: error instanceof Error ? error.message : 'Unknown error' };
+    
+                const fullPath = resolveSandboxPath(path, this.project.rootPath);
+                
+                // 1. Capture state BEFORE change for RLM Memory (Diffing)
+                let oldContent = "";
+                try {
+                    oldContent = await readFile(fullPath, 'utf-8');
+                } catch {
+                    oldContent = ""; // New file
+                }
+    
+                // 2. Perform the write
+                await writeFile(fullPath, content, 'utf-8');
+                
+                // 3. Store the DIFF in RLM (The "Story" of the file)
+                // Use high-fidelity Unified Diff for existing files
+                const isNewFile = oldContent === "";
+                let diffContent = "";
+                let entryType: 'system_meta' | 'file_diff' = 'system_meta';
+    
+                if (isNewFile) {
+                    diffContent = `CREATED FILE: ${path} (${content.length} chars)`;
+                    entryType = 'system_meta';
+                } else {
+                    diffContent = DiffService.createUnifiedDiff(path, oldContent, content);
+                    
+                    // If the diff is somehow larger than the file (massive rewrite), 
+                    // we might want to store a summary instead, but for now we keep the diff 
+                    // as it represents the literal 'evolution'.
+                    entryType = 'file_diff';
+                }
+    
+                const stats = !isNewFile ? DiffService.getDiffStats(diffContent) : { additions: 0, deletions: 0 };
+                console.log(`[DEBUG] Diff stats for ${path}: +${stats.additions}, -${stats.deletions}`);
+    
+                await this.contextStore.addEntry({
+                    sessionId,
+                    projectId: this.project.projectId,
+                    type: entryType,
+                    source: 'tool_runtime',
+                    text: diffContent,
+                    meta: { 
+                        path, 
+                        operation: 'write_file',
+                        isNewFile,
+                        additions: stats.additions,
+                        deletions: stats.deletions,
+                        charDelta: content.length - oldContent.length,
+                        charLen: diffContent.length,
+                        tokenEst: Math.ceil(diffContent.length / 4),
+                        hash: crypto.createHash('sha256').update(diffContent).digest('hex').slice(0, 16)
+                    }
+                });
+    
+                this.budget.recordSubcall(content.length, 0);
+                return { 
+                    success: true, 
+                    path, 
+                    additions: stats.additions, 
+                    deletions: stats.deletions,
+                    isNewFile,
+                    summary: isNewFile ? diffContent : `Updated with ${stats.additions} additions and ${stats.deletions} deletions.`
+                };
+            } catch (error) {
+                return { error: error instanceof Error ? error.message : 'Unknown error' };
+            }
         }
-    }
-
-    private generateDiffSummary(path: string, oldStr: string, newStr: string): string {
+    
+            async task_initialize(sessionId: string, tasks: string[]) {
+                try {
+                    this.contextStore.initializeTasks(this.project.projectId, tasks);
+                    console.log(`[RLM TOOL] task_initialize → ${tasks.length} tasks initialized for project ${this.project.projectId}`);
+                    
+                    // Sync to TODO.md for user visibility
+                    await this.syncTaskRegistryToDisk();
+                    
+                    return { success: true, message: `Task registry initialized with ${tasks.length} tasks and synced to TODO.md.` };
+                } catch (error) {
+                    return { error: error instanceof Error ? error.message : 'Unknown error' };
+                }
+            }
+        
+            async task_get_next(sessionId: string) {
+                try {
+                    const task = this.contextStore.getNextTask(this.project.projectId);
+                    if (!task) {
+                        return { status: "no_pending_tasks", message: "All tasks are completed or registry is empty." };
+                    }
+                    console.log(`[RLM TOOL] task_get_next → ${task.description}`);
+                    return { 
+                        status: "success", 
+                        taskId: task.taskId, 
+                        description: task.description,
+                        order: task.displayOrder
+                    };
+                } catch (error) {
+                    return { error: error instanceof Error ? error.message : 'Unknown error' };
+                }
+            }
+        
+            async task_complete(sessionId: string, taskId: string) {
+                try {
+                    this.contextStore.markTaskComplete(taskId);
+                    console.log(`[RLM TOOL] task_complete → ${taskId}`);
+                    
+                    // Sync to TODO.md for user visibility
+                    await this.syncTaskRegistryToDisk();
+                    
+                    return { success: true, message: `Task ${taskId} marked as complete and synced to TODO.md.` };
+                } catch (error) {
+                    return { error: error instanceof Error ? error.message : 'Unknown error' };
+                }
+            }
+        
+                /**
+        
+                 * Synchronize the SQLite task registry to the physical TODO.md file.
+        
+                 * This provides a "Live Checklist" for the user.
+        
+                 */
+        
+                    private async syncTaskRegistryToDisk(): Promise<void> {
+        
+                        // 1. Get ALL tasks for this project
+        
+                        // Note: Using raw DB for a quick specialized sync without broad refactor
+        
+                        const db = this.contextStore.rawDb; 
+        
+                        
+        
+                        interface TaskSummaryRow {
+        
+                        description: string;
+        
+                        status: string;
+        
+                    }
+        
+            
+        
+                    const rows = db.prepare('SELECT description, status FROM tasks WHERE project_id = ? ORDER BY display_order ASC').all(this.project.projectId) as TaskSummaryRow[];
+        
+                    
+        
+                    if (rows.length === 0) return;
+        
+            
+        
+                    // 2. Format as Markdown
+        
+                    let markdown = `# Project Checklist\n\n`;
+        
+                    rows.forEach((row) => {
+        
+                        const checkbox = row.status === 'done' ? '[x]' : '[ ]';
+        
+                        markdown += `- ${checkbox} ${row.description}\n`;
+        
+                    });
+        
+            
+        
+                    // 3. Write to TODO.md
+        
+                    const todoPath = resolveSandboxPath('TODO.md', this.project.rootPath);
+        
+                    await writeFile(todoPath, markdown, 'utf-8');
+        
+                    console.log(`[RLM TOOL] Synced ${rows.length} tasks to TODO.md`);
+        
+                }    private generateDiffSummary(path: string, oldStr: string, newStr: string): string {
         if (oldStr === "") return `CREATED FILE: ${path} (${newStr.length} chars)`;
         
         const oldLines = oldStr.split('\n');

@@ -8,7 +8,16 @@ import { LLMClient, LLMMessage, ToolDefinition } from '../llm/types';
 import { ToolRuntime } from '../runtime/tool-runtime';
 import { Budget } from '../runtime/budget';
 import { extractFinalAnswer } from '../agent/final-parser';
-import { ROOT_SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT, COMPACTION_PROMPT } from '../agent/prompts';
+import { 
+    ROOT_SYSTEM_PROMPT, 
+    CHAT_SYSTEM_PROMPT, 
+    COMPACTION_PROMPT,
+    SYSTEM_CORE,
+    PLANNING_PROMPT,
+    EXECUTION_PROMPT,
+    REVISION_PROMPT,
+    PIVOT_INJECTION
+} from '../agent/prompts';
 import { ExecutionMode } from './types';
 import { REPL_TOOLS } from '../agent/tools';
 import { IndexingService } from '../indexing/indexing-service';
@@ -137,22 +146,20 @@ export class RLMEngine {
     async getSystemPrompt(mode: ExecutionMode, goal: string, toolRuntime: ToolRuntime, isPivot: boolean): Promise<string> {
         if (mode === 'chat') return CHAT_SYSTEM_PROMPT;
 
-        const { SYSTEM_CORE, PLANNING_PROMPT, EXECUTION_PROMPT, REVISION_PROMPT } = await import('../agent/prompts');
         const core = SYSTEM_CORE(goal);
 
         if (isPivot) return core + REVISION_PROMPT;
 
-        // Check TODO.md to determine if we are in Execution Mode
+        // Check HARD STATE Task Registry to determine mission
         try {
-            const todoPath = resolveSandboxPath('TODO.md', toolRuntime.project.rootPath);
-            const todoContent = await readFile(todoPath, 'utf-8');
-            const hasOpenTasks = todoContent.includes('[ ]');
-            
-            if (hasOpenTasks) {
-                return core + EXECUTION_PROMPT;
+            const nextTask = this.contextStore.getNextTask(toolRuntime.project.projectId);
+            if (nextTask) {
+                const missionNotice = `\n### [MISSION] YOUR CURRENT TASK IS: ${nextTask.description}\n` +
+                                     `You MUST implement this task now. Use 'task_complete' with ID "${nextTask.taskId}" once done.\n`;
+                return core + EXECUTION_PROMPT + missionNotice;
             }
-        } catch {
-            // No TODO.md yet, go to Planning
+        } catch (err) {
+            console.error('[RLMEngine] Error fetching next task:', err);
         }
 
         return core + PLANNING_PROMPT;
@@ -361,7 +368,6 @@ export class RLMEngine {
 
         // 4. Inject PIVOT notice if needed
         if (isPivot) {
-            const { PIVOT_INJECTION } = await import('../agent/prompts');
             messages.push({
                 role: 'system',
                 content: PIVOT_INJECTION
@@ -666,6 +672,21 @@ export class RLMEngine {
                     sessionId,
                     args.path as string,
                     args.content as string
+                );
+
+            case 'task_initialize':
+                return toolRuntime.task_initialize(
+                    sessionId,
+                    args.tasks as string[]
+                );
+
+            case 'task_get_next':
+                return toolRuntime.task_get_next(sessionId);
+
+            case 'task_complete':
+                return toolRuntime.task_complete(
+                    sessionId,
+                    args.taskId as string
                 );
 
             default:
