@@ -1,4 +1,6 @@
 import { readdir, readFile, writeFile } from 'fs/promises';
+import { exec } from 'child_process';
+import { promisify } from 'util';
 import crypto from 'crypto';
 import { ContextStore } from '../db/context-store';
 import { SearchService } from '../search/search-service';
@@ -7,6 +9,8 @@ import { SubcallCache } from '../llm/subcall-cache';
 import { Budget } from './budget';
 import { resolveSandboxPath } from '../utils/sandbox-fs';
 import { DiffService } from '../utils/diff-service';
+
+const execAsync = promisify(exec);
 
 export class ToolRuntime {
     private searchService: SearchService;
@@ -202,6 +206,49 @@ export class ToolRuntime {
             }
         } catch (error) {
             return { error: error instanceof Error ? error.message : 'Unknown error' };
+        }
+    }
+
+    async run_shell(sessionId: string, command: string) {
+        try {
+            // 1. Basic security check: command must start with allowed base
+            const ALLOWED_COMMANDS = ['node', 'bun', 'npm', 'ls', 'cat', 'mkdir', 'dir'];
+            const baseCommand = command.split(' ')[0];
+            
+            if (!ALLOWED_COMMANDS.includes(baseCommand)) {
+                return { 
+                    error: `Command '${baseCommand}' is not allowed. Whitelist: ${ALLOWED_COMMANDS.join(', ')}` 
+                };
+            }
+
+            // 2. Resolve project root for execution
+            const projectRoot = resolveSandboxPath('.', this.project.rootPath);
+
+            // 3. Execute with timeout
+            console.log(`[RLM TOOL] run_shell: ${command} (in ${projectRoot})`);
+            const { stdout, stderr } = await execAsync(command, { 
+                cwd: projectRoot,
+                timeout: 30000 // 30s limit
+            });
+
+            // 4. Log to context for history
+            await this.contextStore.addEntry({
+                sessionId,
+                projectId: this.project.projectId,
+                type: 'system_meta',
+                source: 'run_shell',
+                text: `SHELL EXEC: ${command}\nSTDOUT: ${stdout}\nSTDERR: ${stderr}`,
+                meta: { command, operation: 'run_shell' }
+            });
+
+            return { stdout, stderr, success: true };
+        } catch (error: any) {
+            return { 
+                error: error.message, 
+                stdout: error.stdout, 
+                stderr: error.stderr, 
+                code: error.code 
+            };
         }
     }
 

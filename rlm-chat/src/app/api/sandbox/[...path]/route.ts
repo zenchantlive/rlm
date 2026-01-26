@@ -1,54 +1,62 @@
-import { readFile, stat } from 'fs/promises';
-import { join, extname } from 'path';
-import { NextResponse } from 'next/server';
-
-export const dynamic = 'force-dynamic';
+import { NextRequest, NextResponse } from "next/server";
+import { readFile } from "fs/promises";
+import path from "path";
+import { resolveSandboxPath } from "@/lib/utils/sandbox-fs";
+import { getContextStore } from "@/lib/db/context-store";
 
 const MIME_TYPES: Record<string, string> = {
-  '.html': 'text/html',
-  '.css': 'text/css',
-  '.js': 'text/javascript',
-  '.json': 'application/json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
-  '.txt': 'text/plain',
+    '.html': 'text/html',
+    '.css': 'text/css',
+    '.js': 'application/javascript',
+    '.json': 'application/json',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.svg': 'image/svg+xml',
+    '.txt': 'text/plain',
 };
 
-export async function GET(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
-  const { path } = await params;
-  const relPath = path.join('/');
-  
-  // Security: Check for traversal
-  if (relPath.includes('..')) {
-    return new NextResponse('Invalid path', { status: 403 });
-  }
+export async function GET(
+    request: NextRequest,
+    { params }: { params: Promise<{ path: string[] }> }
+): Promise<Response> {
+    try {
+        const { path: pathSegments } = await params;
+        const relativePath = pathSegments.join('/');
+        
+        // 1. Get Project context (for now we assume 'Default Project' or look up by projectId query param)
+        // In a real multi-project scenario, we'd need the projectId.
+        const projectId = request.nextUrl.searchParams.get('projectId');
+        let rootPath = '.';
+        
+        if (projectId) {
+            const store = getContextStore();
+            const project = store.getProject(projectId);
+            if (project) {
+                rootPath = project.rootPath;
+            }
+        }
 
-  const root = join(process.cwd(), 'workspace');
-  const fullPath = join(root, relPath);
+        // 2. Resolve safe path
+        const fullPath = resolveSandboxPath(relativePath, rootPath);
 
-  // Security: Ensure full path starts with root
-  if (!fullPath.startsWith(root)) {
-    return new NextResponse('Access denied', { status: 403 });
-  }
+        // 3. Read file
+        const content = await readFile(fullPath);
+        const ext = path.extname(fullPath).toLowerCase();
+        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
 
-  try {
-    // Check if exists and is file
-    const s = await stat(fullPath);
-    if (!s.isFile()) return new NextResponse('Not a file', { status: 404 });
-
-    const content = await readFile(fullPath);
-    const ext = extname(fullPath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-
-    return new NextResponse(content, {
-      headers: {
-        'Content-Type': contentType,
-        'Cache-Control': 'no-store, must-revalidate',
-        'Content-Security-Policy': "default-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'none';",
-      },
-    });
-  } catch {
-    return new NextResponse('File not found', { status: 404 });
-  }
+        // 4. Return response with security headers
+        return new Response(content, {
+            headers: {
+                'Content-Type': contentType,
+                'X-Frame-Options': 'SAMEORIGIN',
+                'Content-Security-Policy': "default-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; img-src 'self' data: blob:;",
+                'Cache-Control': 'no-cache, no-store, must-revalidate',
+            }
+        });
+    } catch (error) {
+        console.error('[Sandbox Proxy] Error:', error);
+        return new Response('File not found or access denied', { status: 404 });
+    }
 }

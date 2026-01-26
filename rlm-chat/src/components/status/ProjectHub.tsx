@@ -17,7 +17,8 @@ import { BudgetDisplay } from './BudgetDisplay';
 import { OperationFeed } from './OperationFeed';
 import { AlertCircle, Play, Edit3, ListTodo, Circle, CheckCircle, Send } from 'lucide-react';
 import { useFile } from '@/hooks/useFile';
-import { MarkdownChecklist, ChecklistItem } from '@/lib/utils/markdown-checklist';
+import { getApiClient } from '@/lib/api/client';
+import type { TaskItem } from '@/lib/api/frontend-types';
 
 interface ProjectHubProps {
     sessionId: string | null;
@@ -90,25 +91,24 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
     className = '',
 }) => {
     const config = statusConfig[status as keyof typeof statusConfig] || statusConfig.idle;
-    const { loadFile, saveFile } = useFile();
-    const [todoItems, setTodoItems] = useState<ChecklistItem[]>([]);
-    const [rawTodo, setRawTodo] = useState<string>('');
+    const { loadFile } = useFile();
+    const apiClient = getApiClient();
+    const [tasks, setTasks] = useState<TaskItem[]>([]);
     const [feedback, setFeedback] = useState('');
     const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
 
-    // Load TODO.md content
-    const refreshTodo = useCallback(async () => {
+    // Load tasks from API
+    const refreshTasks = useCallback(async () => {
+        if (!sessionId) return;
         try {
-            const content = await loadFile('TODO.md');
-            if (content) {
-                setRawTodo(content);
-                setTodoItems(MarkdownChecklist.parse(content));
+            const res = await apiClient.getTasks(sessionId);
+            if (res.success && res.data) {
+                setTasks(res.data.tasks);
             }
-        } catch {
-            // File might not exist yet, which is fine
-            setTodoItems([]);
+        } catch (err) {
+            console.error('Failed to fetch tasks:', err);
         }
-    }, [loadFile]);
+    }, [sessionId, apiClient]);
 
     // Initial load and periodic refresh
     useEffect(() => {
@@ -117,7 +117,7 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
 
         const poll = async () => {
             if (!isMounted) return;
-            await refreshTodo();
+            await refreshTasks();
             if (isMounted) {
                 timerId = setTimeout(poll, 5000);
             }
@@ -129,19 +129,24 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
             isMounted = false;
             clearTimeout(timerId);
         };
-    }, [refreshTodo]);
+    }, [refreshTasks]);
 
-    // Handle toggling a todo item
-    const handleToggleTodo = async (item: ChecklistItem) => {
-        const newCompleted = !item.completed;
-        const updatedMarkdown = MarkdownChecklist.toggleItem(rawTodo, item.lineIndex, newCompleted);
+    // Handle toggling a task
+    const handleToggleTodo = async (item: TaskItem) => {
+        if (!sessionId) return;
+        const newCompleted = item.status !== 'done';
         
         // Optimistic update
-        setTodoItems(prev => prev.map(i => i.id === item.id ? { ...i, completed: newCompleted } : i));
-        setRawTodo(updatedMarkdown);
+        setTasks(prev => prev.map(t => t.id === item.id ? { ...t, status: newCompleted ? 'done' : 'pending' } : t));
 
-        // Save back to disk
-        await saveFile('TODO.md', updatedMarkdown, sessionId);
+        // Save back to DB
+        try {
+            await apiClient.updateTask(sessionId, item.id, newCompleted);
+        } catch (err) {
+            console.error('Failed to update task:', err);
+            // Revert on error
+            await refreshTasks();
+        }
     };
 
     const handleEditClick = async () => {
@@ -268,32 +273,31 @@ export const ProjectHub: React.FC<ProjectHubProps> = ({
                 
                 <Card className="bg-slate-900/40 border-slate-800">
                     <div className="p-2 space-y-1 max-h-64 overflow-y-auto scrollbar-thin scrollbar-thumb-slate-700">
-                        {todoItems.length > 0 ? (
-                            todoItems.map((item) => (
+                        {tasks.length > 0 ? (
+                            tasks.map((item) => (
                                 <div 
                                     key={item.id} 
                                     className={`
                                         flex items-start gap-2 p-2 rounded-md transition-colors cursor-pointer
-                                        ${item.completed ? 'bg-slate-800/20 opacity-60' : 'hover:bg-slate-800/40'}
+                                        ${item.status === 'done' ? 'bg-slate-800/20 opacity-60' : 'hover:bg-slate-800/40'}
                                     `}
-                                    style={{ marginLeft: `${item.depth * 12}px` }}
                                     onClick={() => handleToggleTodo(item)}
                                 >
                                     <div className="mt-0.5 flex-shrink-0">
-                                        {item.completed ? (
+                                        {item.status === 'done' ? (
                                             <CheckCircle className="w-4 h-4 text-emerald-500" />
                                         ) : (
                                             <Circle className="w-4 h-4 text-slate-600" />
                                         )}
                                     </div>
-                                    <span className={`text-sm font-mono ${item.completed ? 'line-through text-slate-500' : 'text-slate-300'}`}>
-                                        {item.text}
+                                    <span className={`text-sm font-mono ${item.status === 'done' ? 'line-through text-slate-500' : 'text-slate-300'}`}>
+                                        {item.description}
                                     </span>
                                 </div>
                             ))
                         ) : (
                             <div className="py-6 text-center">
-                                <p className="text-xs text-slate-600 font-mono italic">No tasks tracked in TODO.md</p>
+                                <p className="text-xs text-slate-600 font-mono italic">No tasks in registry</p>
                             </div>
                         )}
                     </div>

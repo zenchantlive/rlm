@@ -134,6 +134,17 @@ export const REPL_TOOLS: ToolDefinition[] = [
         }
     },
     {
+        name: 'run_shell',
+        description: 'Execute a terminal command within the project workspace. Restricted to node, bun, npm, ls, cat, and mkdir.',
+        parameters: {
+            type: 'object',
+            properties: {
+                command: { type: 'string', description: 'The command string to execute.' }
+            },
+            required: ['command']
+        }
+    },
+    {
         name: 'task_initialize',
         description: 'Initialize the project task registry. This overwrites any existing tasks. Use this during the planning phase to lock in your implementation steps.',
         parameters: {

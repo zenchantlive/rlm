@@ -145,6 +145,13 @@ export interface ContextState {
     lastUpdated: Date | null;
 }
 
+export interface TaskItem {
+    id: string;
+    description: string;
+    status: 'pending' | 'done';
+    order: number;
+}
+
 export interface UploadProgress {
     isUploading: boolean;
     progress: number;

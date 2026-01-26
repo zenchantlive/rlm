@@ -630,6 +630,12 @@ export class RLMEngine {
                     args.content as string
                 );
 
+            case 'run_shell':
+                return toolRuntime.run_shell(
+                    sessionId,
+                    args.command as string
+                );
+
             case 'context_stats':
                 return toolRuntime.context_stats(sessionId);
 

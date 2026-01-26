@@ -11,7 +11,7 @@ export function PreviewPanel({
   entryFile?: string 
 }) {
   const [key, setKey] = useState(0); // Force refresh
-  const url = projectId ? `/api/sandbox/${projectId}/${entryFile}` : '';
+  const url = projectId ? `/api/sandbox/${entryFile}?projectId=${projectId}` : '';
 
   if (!projectId) {
     return (
