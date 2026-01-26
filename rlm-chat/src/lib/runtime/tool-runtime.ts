@@ -17,7 +17,7 @@ export class ToolRuntime {
         private llmClient: LLMClient,
         private budget: Budget,
         private subModelConfig: LLMConfig,
-        private project: { projectId: string; rootPath: string }
+        public project: { projectId: string; rootPath: string }
     ) {
         this.searchService = new SearchService(contextStore);
         this.cache = new SubcallCache();

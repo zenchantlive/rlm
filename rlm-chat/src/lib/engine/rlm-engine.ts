@@ -1,12 +1,15 @@
 import path from 'path';
 import crypto from 'crypto';
+import { readFile } from 'fs/promises';
+import { resolveSandboxPath } from '../utils/sandbox-fs';
 import { getContextStore, ContextStore, RunBudget, ContextEntry } from '../db/context-store';
 import { OpenRouterClient } from '../llm/openrouter-client';
 import { LLMClient, LLMMessage, ToolDefinition } from '../llm/types';
 import { ToolRuntime } from '../runtime/tool-runtime';
 import { Budget } from '../runtime/budget';
 import { extractFinalAnswer } from '../agent/final-parser';
-import { ROOT_SYSTEM_PROMPT, COMPACTION_PROMPT } from '../agent/prompts';
+import { ROOT_SYSTEM_PROMPT, CHAT_SYSTEM_PROMPT, COMPACTION_PROMPT } from '../agent/prompts';
+import { ExecutionMode } from './types';
 import { REPL_TOOLS } from '../agent/tools';
 import { IndexingService } from '../indexing/indexing-service';
 import { CancellationToken, CancellationError } from './cancellation';
@@ -64,17 +67,91 @@ export class RLMEngine {
     }
 
     /**
+     * Detect execution mode from user query.
+     * - Engineer mode: coding tasks, file operations, project work
+     * - Chat mode: Q&A, explanations, clarifications
+     */
+    detectExecutionMode(query: string): ExecutionMode {
+        const lowerQuery = query.toLowerCase().trim();
+
+        // Check for explicit mode hints
+        if (lowerQuery.startsWith('[engineer]') || lowerQuery.startsWith('[build]')) {
+            return 'engineer';
+        }
+        if (lowerQuery.startsWith('[chat]') || lowerQuery.startsWith('[ask]')) {
+            return 'chat';
+        }
+
+        // Engineer mode triggers
+        const engineerTriggers = [
+            // Action verbs for building/creating
+            'build', 'create', 'make', 'implement', 'add', 'write', 'edit', 'modify',
+            'fix', 'refactor', 'debug', 'optimize', 'design', 'architect', 'setup',
+            'configure', 'deploy', 'install', 'update', 'change', 'remove', 'delete',
+            // Project keywords
+            'project', 'feature', 'component', 'function', 'class', 'api', 'endpoint',
+            'database', 'test', 'spec', 'plan', 'todo', 'task',
+            // File extensions
+            '.ts', '.js', '.tsx', '.jsx', '.html', '.css', '.py', '.java', '.go', '.rs'
+        ];
+
+        for (const trigger of engineerTriggers) {
+            if (lowerQuery.includes(trigger)) {
+                return 'engineer';
+            }
+        }
+
+        // Chat mode triggers (pure Q&A, no action needed)
+        const chatTriggers = [
+            // Question words
+            'what is', 'what are', 'what does', 'what was', 'what\'s',
+            'how to', 'how does', 'how can', 'how do', 'how is', 'how are',
+            'why is', 'why does', 'why are', 'why did',
+            'when is', 'when does', 'when did', 'when was',
+            'where is', 'where does', 'where can',
+            'who is', 'who are', 'who does',
+            'which is', 'which are',
+            // Clarification requests
+            'explain', 'describe', 'help me understand', 'tell me about',
+            'difference between', 'compare', 'versus', 'vs ',
+            // General knowledge
+            'define', 'meaning', 'definition', 'example'
+        ];
+
+        // Only trigger chat mode for short queries (<100 chars) with question patterns
+        if (query.length < 100) {
+            for (const trigger of chatTriggers) {
+                if (lowerQuery.includes(trigger)) {
+                    return 'chat';
+                }
+            }
+        }
+
+        // Default to engineer mode (safer for a coding assistant)
+        return 'engineer';
+    }
+
+    /**
+     * Get system prompt based on execution mode.
+     */
+    getSystemPrompt(mode: ExecutionMode): string {
+        return mode === 'chat' ? CHAT_SYSTEM_PROMPT : ROOT_SYSTEM_PROMPT;
+    }
+
+    /**
      * Initialize a new run with fresh budget and state.
      */
     initializeRun(sessionId: string, projectId: string, query: string): RLMRun {
         const runId = crypto.randomUUID();
         const now = Date.now();
+        const mode = this.detectExecutionMode(query);
 
         return {
             runId,
             sessionId,
             projectId,
             query,
+            mode,
             operations: [],
             budget: {
                 ...this.config.defaultBudget,
@@ -233,10 +310,30 @@ export class RLMEngine {
         cancellationToken: CancellationToken,
         onProgress?: RunProgressCallback
     ): Promise<void> {
+        // Use mode-specific system prompt
+        const systemPrompt = this.getSystemPrompt(run.mode);
+        
         const messages: LLMMessage[] = [
-            { role: 'system', content: ROOT_SYSTEM_PROMPT },
-            { role: 'user', content: run.query }
+            { role: 'system', content: systemPrompt }
         ];
+
+        // Check for TODO.md to provide resumption context
+        try {
+            const todoPath = resolveSandboxPath('TODO.md', toolRuntime.project.rootPath);
+            const todoContent = await readFile(todoPath, 'utf-8');
+            if (todoContent && todoContent.trim().length > 0) {
+                messages.push({
+                    role: 'system',
+                    content: `[RESUMPTION NOTICE] A 'TODO.md' file exists in the workspace. 
+                    You MUST read it FIRST to determine your current progress.
+                    If the user just approved a plan, skip redundant discovery (list_files, etc.) and start executing the first open task [ ] immediately.`
+                });
+            }
+        } catch {
+            // Ignore if TODO.md doesn't exist
+        }
+
+        messages.push({ role: 'user', content: run.query });
 
         const tools: ToolDefinition[] = REPL_TOOLS;
 
