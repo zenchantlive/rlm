@@ -274,6 +274,7 @@ export async function POST(
 
         // Parse options
         const enableStreaming = validateBoolean(body.enableStreaming ?? true, "enableStreaming");
+        const skipGating = validateBoolean(body.skipGating ?? false, "skipGating");
 
         // Generate or use provided cancellationId
         const cancellationId = body.cancellationId
@@ -288,9 +289,9 @@ export async function POST(
         const engine = getRLMEngine();
 
         if (enableStreaming) {
-            return handleStreamingChat(sessionId, session.projectId, query, engine, cancellationId, cancellationToken);
+            return handleStreamingChat(sessionId, session.projectId, query, engine, cancellationId, cancellationToken, skipGating);
         } else {
-            return handleNonStreamingChat(sessionId, session.projectId, query, engine, cancellationId, cancellationToken);
+            return handleNonStreamingChat(sessionId, session.projectId, query, engine, cancellationId, cancellationToken, skipGating);
         }
     } catch (error) {
         if (error instanceof Error && error.name === "ValidationError") {
@@ -320,7 +321,8 @@ async function handleStreamingChat(
     query: string,
     engine: RLMEngine,
     cancellationId: string,
-    cancellationToken: CancellationToken
+    cancellationToken: CancellationToken,
+    skipGating: boolean
 ): Promise<Response> {
     const sessionManager = getSessionManager();
 
@@ -347,7 +349,8 @@ async function handleStreamingChat(
         cancellationId,
         cancellationToken,
         pendingRun,
-        sessionManager
+        sessionManager,
+        skipGating
     );
 
     // Return JSON response immediately so the client knows the run started
@@ -372,7 +375,8 @@ async function executeRunInBackground(
     cancellationId: string,
     cancellationToken: CancellationToken,
     pendingRun: PendingRun,
-    sessionManager: ReturnType<typeof getSessionManager>
+    sessionManager: ReturnType<typeof getSessionManager>,
+    skipGating: boolean
 ): Promise<void> {
     // Track stats
     const stats = {
@@ -385,6 +389,7 @@ async function executeRunInBackground(
         // Execute the run with progress callback
         const result = await engine.executeRun(sessionId, projectId, query, {
             cancellationToken,
+            skipGating,
             onProgress: (event: RunProgressEvent) => {
                 // Convert engine events to SSE and broadcast to all subscribers
                 switch (event.type) {
@@ -487,11 +492,12 @@ async function handleNonStreamingChat(
     query: string,
     engine: RLMEngine,
     cancellationId: string,
-    cancellationToken: CancellationToken
+    cancellationToken: CancellationToken,
+    skipGating: boolean
 ): Promise<NextResponse<ApiResponse<ChatResponse>>> {
     const sessionManager = getSessionManager();
 
-    const result = await engine.executeRun(sessionId, projectId, query, { cancellationToken });
+    const result = await engine.executeRun(sessionId, projectId, query, { cancellationToken, skipGating });
 
     // Cleanup cancellation token
     sessionManager.removeCancellationToken(cancellationId);

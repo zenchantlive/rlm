@@ -321,15 +321,17 @@ export class ApiClient {
     async sendChat(
         sessionId: string,
         query: string,
-        options?: {
+        options: {
             enableStreaming?: boolean;
             cancellationId?: string;
-        }
+            skipGating?: boolean;
+        } = {}
     ): Promise<ApiResponse<ChatResponse>> {
         const body: ChatRequest = {
             query,
-            enableStreaming: options?.enableStreaming ?? false,
-            cancellationId: options?.cancellationId,
+            enableStreaming: options.enableStreaming,
+            cancellationId: options.cancellationId,
+            skipGating: options.skipGating,
         };
         return this.requestWithRetry<ChatResponse>(
             `/api/sessions/${sessionId}/chat`,
@@ -347,11 +349,33 @@ export class ApiClient {
         sessionId: string,
         cancellationId: string
     ): Promise<ApiResponse<CancelRunResponse>> {
-        return this.requestWithRetry<CancelRunResponse>(
+        return this.request<CancelRunResponse>(
             `/api/sessions/${sessionId}/cancel`,
             {
-                method: 'POST',
-                body: { cancellationId },
+                method: "POST",
+                body: JSON.stringify({ cancellationId }),
+            }
+        );
+    }
+
+    async getTasks(
+        sessionId: string
+    ): Promise<ApiResponse<TaskRegistryResponse>> {
+        return this.request<TaskRegistryResponse>(
+            `/api/sessions/${sessionId}/tasks`
+        );
+    }
+
+    async updateTask(
+        sessionId: string,
+        taskId: string,
+        completed: boolean
+    ): Promise<ApiResponse<{ updated: boolean }>> {
+        return this.request<{ updated: boolean }>(
+            `/api/sessions/${sessionId}/tasks`,
+            {
+                method: "PATCH",
+                body: JSON.stringify({ taskId, completed }),
             }
         );
     }

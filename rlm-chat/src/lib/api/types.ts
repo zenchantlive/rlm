@@ -27,6 +27,7 @@ export interface ChatRequest {
     query: string;
     enableStreaming?: boolean;
     cancellationId?: string;
+    skipGating?: boolean; // NEW: Allow approved runs to bypass planning gates
 }
 
 export interface CancelRunRequest {
@@ -51,6 +52,17 @@ export interface ListTracesQuery {
 // ============================================================================
 // Response Types
 // ============================================================================
+
+export interface TaskItem {
+    id: string;
+    description: string;
+    status: 'pending' | 'done';
+    order: number;
+}
+
+export interface TaskRegistryResponse {
+    tasks: TaskItem[];
+}
 
 export interface ApiResponse<T> {
     success: boolean;

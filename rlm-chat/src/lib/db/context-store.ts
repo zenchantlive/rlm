@@ -716,6 +716,35 @@ export class ContextStore {
         };
     }
 
+    getAllTasks(projectId: string): Task[] {
+        const stmt = this.db.prepare(`
+            SELECT * FROM tasks 
+            WHERE project_id = ?
+            ORDER BY display_order ASC
+        `);
+        const rows = stmt.all(projectId) as TaskRow[];
+        
+        return rows.map(row => ({
+            taskId: row.task_id,
+            projectId: row.project_id,
+            description: row.description,
+            status: row.status as TaskStatus,
+            displayOrder: row.display_order,
+            createdAt: row.created_at
+        }));
+    }
+
+    toggleTask(taskId: string, completed: boolean): void {
+        const status: TaskStatus = completed ? 'done' : 'pending';
+        const stmt = this.db.prepare(`
+            UPDATE tasks SET status = ? WHERE task_id = ?
+        `);
+        const info = stmt.run(status, taskId);
+        if (info.changes === 0) {
+            throw new Error(`Task ${taskId} not found.`);
+        }
+    }
+
     markTaskComplete(taskId: string): void {
         const stmt = this.db.prepare(`
             UPDATE tasks SET status = 'done' WHERE task_id = ?
