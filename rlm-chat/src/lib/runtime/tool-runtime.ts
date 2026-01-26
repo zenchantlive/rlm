@@ -358,20 +358,36 @@ export class ToolRuntime {
                 }
             }
         
-            async task_complete(sessionId: string, taskId: string) {
-                try {
-                    this.contextStore.markTaskComplete(taskId);
-                    console.log(`[RLM TOOL] task_complete → ${taskId}`);
-                    
-                    // Sync to TODO.md for user visibility
-                    await this.syncTaskRegistryToDisk();
-                    
-                    return { success: true, message: `Task ${taskId} marked as complete and synced to TODO.md.` };
-                } catch (error) {
-                    return { error: error instanceof Error ? error.message : 'Unknown error' };
+                async task_complete(sessionId: string, taskId: string) {
+                    try {
+                        this.contextStore.markTaskComplete(taskId);
+                        console.log(`[RLM TOOL] task_complete → ${taskId}`);
+                        
+                        // Sync to TODO.md for user visibility
+                        await this.syncTaskRegistryToDisk();
+                        
+                        return { success: true, message: `Task ${taskId} marked as complete and synced to TODO.md.` };
+                    } catch (error) {
+                        return { error: error instanceof Error ? error.message : 'Unknown error' };
+                    }
                 }
-            }
-        
+            
+                async get_all_tasks(sessionId: string) {
+                    try {
+                        const tasks = this.contextStore.getAllTasks(this.project.projectId);
+                        return { 
+                            success: true, 
+                            tasks: tasks.map(t => ({
+                                id: t.taskId,
+                                description: t.description,
+                                status: t.status,
+                                order: t.displayOrder
+                            }))
+                        };
+                    } catch (error) {
+                        return { error: error instanceof Error ? error.message : 'Unknown error' };
+                    }
+                }        
                 /**
         
                  * Synchronize the SQLite task registry to the physical TODO.md file.

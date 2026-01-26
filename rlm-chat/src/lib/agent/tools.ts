@@ -166,5 +166,13 @@ export const REPL_TOOLS: ToolDefinition[] = [
             },
             required: ['taskId']
         }
+    },
+    {
+        name: 'get_all_tasks',
+        description: 'Retrieve the entire project checklist from the database.',
+        parameters: {
+            type: 'object',
+            properties: {}
+        }
     }
 ];

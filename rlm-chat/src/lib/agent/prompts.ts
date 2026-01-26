@@ -45,6 +45,7 @@ The plan is approved. You are now in "MOMENTUM MODE".
 - **TASK REGISTRY**: 
     - Always call ${BT}task_get_next${BT} at the start of your turn to sync with the database.
     - Call ${BT}task_complete${BT} immediately after every successful code write that fulfills a checklist item.
+- **FORBIDDEN**: Do NOT manually write to ${BT}TODO.md${BT}. Use task tools only.
 - **NO CHAT**: Do not explain your actions. Do not call 'list_files' or 'search_terms' redundantly.
 - **TERMINATE**: Once you finish a meaningful file or task, output FINAL(Completed [Task Name]).
 `;
@@ -58,7 +59,7 @@ The user has changed the requirements mid-project.
 
 1. **RE-SPEC**: Update the specification in ${BT}specs/${BT}.
 2. **RE-PLAN**: Update the plan in ${BT}plans/${BT}.
-3. **SYNC**: Revise ${BT}TODO.md${BT} to reflect the new direction while keeping track of what is already built.
+3. **SYNC**: Revise the task registry using ${BT}task_initialize${BT} to reflect the new direction.
 4. **STOP**: Wait for new approval.
 `;
 
@@ -76,6 +77,6 @@ export const PIVOT_INJECTION = `
 The user has provided new instructions that diverge from the current plan.
 1. YOU MUST STOP IMPLEMENTATION.
 2. YOU MUST UPDATE YOUR SPECIFICATION AND IMPLEMENTATION PLAN.
-3. YOU MUST REVISE TODO.md.
+3. YOU MUST REVISE the task registry using ${BT}task_initialize${BT}.
 4. DO NOT WRITE ANY MORE CODE UNTIL THE REVISED PLAN IS APPROVED.
 `;

@@ -598,6 +598,38 @@ export class RLMEngine {
         args: Record<string, unknown>
     ): Promise<unknown> {
         switch (toolName) {
+            case 'read_file':
+                const readPath = args.path as string;
+                if (readPath.toLowerCase().endsWith('todo.md')) {
+                    // INTERCEPT: Return database state instead of file content
+                    const tasks = this.contextStore.getAllTasks(toolRuntime.project.projectId);
+                    if (tasks.length === 0) return { status: "read", content: "# TODO\n\nNo tasks initialized. Use 'task_initialize'." };
+                    
+                    let md = "# Project Checklist\n\n";
+                    tasks.forEach(t => {
+                        md += `- [${t.status === 'done' ? 'x' : ' '}] ${t.description}\n`;
+                    });
+                    return { status: "read", content: md };
+                }
+                return toolRuntime.read_file(
+                    sessionId,
+                    args.path as string
+                );
+
+            case 'write_file':
+                const writePath = args.path as string;
+                if (writePath.toLowerCase().endsWith('todo.md')) {
+                    // INTERCEPT: Forbid manual writes
+                    return { 
+                        error: "Manual writes to TODO.md are FORBIDDEN. You must use 'task_initialize' or 'task_complete' to manage the project state." 
+                    };
+                }
+                return toolRuntime.write_file(
+                    sessionId,
+                    args.path as string,
+                    args.content as string
+                );
+
             case 'context_stats':
                 return toolRuntime.context_stats(sessionId);
 
@@ -688,6 +720,9 @@ export class RLMEngine {
                     sessionId,
                     args.taskId as string
                 );
+
+            case 'get_all_tasks':
+                return toolRuntime.get_all_tasks(sessionId);
 
             default:
                 throw new Error(`Unknown tool: ${toolName}`);
