@@ -1,44 +1,40 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const blogForm = document.getElementById('blog-form');
-    const postsList = document.getElementById('posts-list');
+    const waitlistForm = document.getElementById('waitlist-form');
 
-    // Load posts from localStorage
-    let posts = JSON.parse(localStorage.getItem('blog_posts')) || [];
-
-    function renderPosts() {
-        postsList.innerHTML = '';
-        posts.slice().reverse().forEach((post) => {
-            const postElement = document.createElement('div');
-            postElement.className = 'post';
-            postElement.innerHTML = `
-                <h3>${escapeHtml(post.title)}</h3>
-                <small>Posted on ${post.date}</small>
-                <p>${escapeHtml(post.content).replace(/\n/g, '<br>')}</p>
-            `;
-            postsList.appendChild(postElement);
+    if (waitlistForm) {
+        waitlistForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            
+            // In a real app, this would be an API call
+            console.log(`Email submitted: ${email}`);
+            
+            // Feedback to user
+            const button = waitlistForm.querySelector('button');
+            const originalText = button.textContent;
+            
+            button.disabled = true;
+            button.textContent = 'Joined!';
+            
+            setTimeout(() => {
+                waitlistForm.reset();
+                button.disabled = false;
+                button.textContent = originalText;
+                alert('Thank you for joining our waitlist!');
+            }, 1000);
         });
     }
 
-    function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
-
-    blogForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-
-        const title = document.getElementById('title').value;
-        const content = document.getElementById('content').value;
-        const date = new Date().toLocaleString();
-
-        const newPost = { title, content, date };
-        posts.push(newPost);
-        localStorage.setItem('blog_posts', JSON.stringify(posts));
-
-        blogForm.reset();
-        renderPosts();
+    // Smooth scrolling for nav links
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+        anchor.addEventListener('click', function (e) {
+            e.preventDefault();
+            const target = document.querySelector(this.getAttribute('href'));
+            if (target) {
+                target.scrollIntoView({
+                    behavior: 'smooth'
+                });
+            }
+        });
     });
-
-    renderPosts();
 });

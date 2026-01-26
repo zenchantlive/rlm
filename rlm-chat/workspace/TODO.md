@@ -1,7 +1,9 @@
-# Landing Page Migration
+# TODO
 
-- [x] Analyze existing blog structure
-- [ ] Create landing page HTML structure (Hero, Features, CTA)
-- [x] Update CSS for landing page layout
-- [x] Clean up JS logic
-- [x] Final verification
+- [x] Create `specs/todo.md`
+- [x] Create `plans/todo.md`
+- [x] Create `index.html`
+- [x] Create `style.css`
+- [x] Create `app.js`
+- [x] Verify functionality
+- [x] Finalize project
