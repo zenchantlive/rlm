@@ -21,7 +21,7 @@ interface UseChatOptions {
 interface UseChatReturn extends ChatState {
     budget: BudgetProgress | null;
     operations: OperationState[];
-    sendMessage: (query: string) => Promise<boolean>;
+    sendMessage: (query: string, options?: { skipGating?: boolean }) => Promise<boolean>;
     cancelRun: () => Promise<void>;
     clearError: () => void;
     resetChat: () => void;
@@ -300,7 +300,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
     }, [sessionId, historyLoaded, loadHistory]);
 
     // Send message
-    const sendMessage = useCallback(async (query: string): Promise<boolean> => {
+    const sendMessage = useCallback(async (query: string, options?: { skipGating?: boolean }): Promise<boolean> => {
         if (!sessionId || isProcessing) {
             return false;
         }
@@ -325,6 +325,7 @@ export function useChat(options: UseChatOptions): UseChatReturn {
             const response = await apiClient.sendChat(sessionId, query, {
                 enableStreaming: true,
                 cancellationId: newCancellationId,
+                skipGating: options?.skipGating,
             });
 
             if (response.success) {

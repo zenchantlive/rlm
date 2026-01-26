@@ -312,6 +312,7 @@ export class ToolRuntime {
                 path, 
                 additions: stats.additions,
                 deletions: stats.deletions,
+                isNewFile,
                 summary: isNewFile ? diffContent : `Updated with ${stats.additions} additions and ${stats.deletions} deletions.`
             };
         } catch (error) {

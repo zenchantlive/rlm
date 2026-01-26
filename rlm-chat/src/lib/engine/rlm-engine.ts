@@ -177,6 +177,7 @@ export class RLMEngine {
         options?: {
             cancellationToken?: CancellationToken;
             onProgress?: RunProgressCallback;
+            skipGating?: boolean;
         }
     ): Promise<RLMRunResult> {
         const onProgress = options?.onProgress;
@@ -221,7 +222,7 @@ export class RLMEngine {
                 run.status = 'canceled';
             } else {
                 // Main execution loop
-                await this.runLoop(run, toolRuntime, budget, cancellationToken, onProgress);
+                await this.runLoop(run, toolRuntime, budget, cancellationToken, onProgress, options?.skipGating);
             }
         } catch (error) {
             if (error instanceof CancellationError) {
@@ -308,7 +309,8 @@ export class RLMEngine {
         toolRuntime: ToolRuntime,
         budget: Budget,
         cancellationToken: CancellationToken,
-        onProgress?: RunProgressCallback
+        onProgress?: RunProgressCallback,
+        skipGating?: boolean
     ): Promise<void> {
         // Use mode-specific system prompt
         const systemPrompt = this.getSystemPrompt(run.mode);
@@ -422,7 +424,7 @@ export class RLMEngine {
                     });
 
                     // GATING LOGIC: If a spec or plan was written, PAUSE the loop.
-                    if (toolCall.function.name === 'write_file') {
+                    if (toolCall.function.name === 'write_file' && !skipGating) {
                         const args = JSON.parse(toolCall.function.arguments);
                         const rawPath = args.path || '';
                         
@@ -446,7 +448,11 @@ export class RLMEngine {
                         
                         const lowerPath = normalizedPath.toLowerCase();
 
-                        if (lowerPath.startsWith('specs/') || lowerPath.startsWith('plans/')) {
+                        // ONLY gate on specs or plans. 
+                        // Do NOT gate on TODO.md updates or general file writes.
+                        const isPlanningFile = lowerPath.startsWith('specs/') || lowerPath.startsWith('plans/');
+
+                        if (isPlanningFile) {
                             console.log(`[RLMEngine] Gating active: detected write to ${normalizedPath}. Pausing for approval.`);
                             run.status = 'awaiting_approval';
                             run.finalAnswer = `I have generated the ${lowerPath.startsWith('specs/') ? 'specification' : 'implementation plan'}. Please review it in the workspace and click **Approve & Execute** to proceed.`;

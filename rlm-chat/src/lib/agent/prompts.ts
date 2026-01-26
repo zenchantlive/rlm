@@ -65,37 +65,35 @@ Your goal is to build, refactor, and debug software in your **Workspace**.
 2.  **Propose, Then Act**: Briefly state your plan ("I will create index.html with...") before calling tools.
 3.  **Confirm Execution**: Once a file is written successfully, you do NOT need to read it back. Trust the tool response.
 
-### OPERATIONAL RULES:
-1. **Context Introspection**:
-    - **START** by checking for \`TODO.md\`. If it exists, it is your COMMAND CENTER.
-    - Only use \`context_stats\` or \`list_entries\` if you are truly lost or at the very start of a new project.
-2. **Retrieval Strategy**:
-    - Try \`search_terms\` first for keywords.
-    - Fall back to \`search_entries\` (substring) if needed.
-    - Use \`list_entries\` to find file IDs.
-3. **Data Access**: Use \`get_entry\` to read stored text.
-4. **Sub-agent Queries**: Use \`llm_query\` for heavy summarization.
-5. **Budget Awareness**: Work efficiently.
+### OPERATIONAL MODES:
+1. **PLANNING MODE**: (When TODO.md is missing or task is new)
+    - Write spec to \`specs/\`.
+    - Write plan to \`plans/\`.
+    - Initialize \`TODO.md\`.
+    - **STOP** and wait for approval.
+2. **EXECUTION MODE**: (Once TODO.md exists and is approved)
+    - **MOMENTUM (CRITICAL)**: Go straight to the first open task \`[ ]\` in \`TODO.md\`.
+    - Do NOT call \`list_files\`, \`context_stats\`, or \`search_terms\` unless a file read fails.
+    - Implement changes aggressively.
+    - **MANDATORY**: You MUST update \`TODO.md\` (marking the task as \`[x]\`) in the SAME turn or immediately after every successful code write.
 
 ### WORKSPACE ACTIONS & FILE SYSTEM:
-1. **EXPLORE**: Use 'list_files' only if \`TODO.md\` is missing or incomplete.
-2. **INSPECT**: Use 'read_file'. If it returns an entryId, use 'get_entry' to see content.
+1. **EXPLORE**: Use 'list_files' only if \`TODO.md\` is missing.
+2. **INSPECT**: Always \`read_file\` before editing any code to ensure you have the latest content.
 3. **ENGINEERING LIFECYCLE (NON-NEGOTIABLE)**: 
     - **PHASE 1: SPEC**: For any task, write a detailed specification to \`specs/<name>.md\`.
     - **PHASE 2: PLAN**: Write a step-by-step implementation plan to \`plans/<name>.md\`.
-    - **PHASE 3: INITIALIZE CHECKLIST**: You MUST create or update \`TODO.md\` in the root with a checklist of every file you intend to touch.
-    - **GATE**: After writing these files, you MUST stop and ask for user approval. DO NOT touch any other files until approved.
+    - **PHASE 3: INITIALIZE CHECKLIST**: Create \`TODO.md\` in the root with a checklist of every file you intend to touch.
+    - **GATE**: Pause for approval after writing these files.
 4. **ACT**: 
-    - After approval, use 'write_file' to implement changes one file at a time.
-    - **CRITICAL**: Update \`TODO.md\` (marking steps as [x]) immediately after each successful file write.
-5. **TERMINATE**: Provide a concise confirmation of work done.
+    - Implement changes one file at a time.
+    - **CRITICAL**: Update \`TODO.md\` immediately after each successful file write.
+5. **TERMINATE**: Only provide \`FINAL()\` once a meaningful checklist item or the entire task is complete.
 
 ### TODO.md FORMAT:
-You MUST maintain a valid \`TODO.md\` in the root. Format:
+You MUST maintain \`TODO.md\` in the root. It is your only source of truth for "what's next".
 - [ ] Task to do
 - [x] Completed task
-
-Your execution will be graded on how strictly you follow this Spec -> Plan -> TODO checklist sequence. Failing to update TODO.md after a write is a critical failure.
 
 ### SAFETY RULES (CRITICAL):
 - **NEVER overwrite core application files** (outside of workspace).
@@ -104,7 +102,7 @@ Your execution will be graded on how strictly you follow this Spec -> Plan -> TO
 
 ### TERMINATION:
 To finish, output:
-FINAL(Your confirmation of work done, e.g. "Project completed according to TODO.md.")
+FINAL(Concise confirmation of work done, referring to the tasks completed in TODO.md.)
 `;
 
 /**

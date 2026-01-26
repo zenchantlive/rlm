@@ -23,7 +23,7 @@ interface ChatInterfaceProps {
     error: string | null;
     budget: BudgetProgress | null;
     operations: OperationState[];
-    onSendMessage: (query: string) => Promise<boolean>;
+    onSendMessage: (query: string, options?: { skipGating?: boolean }) => Promise<boolean>;
     onCancelRun: () => Promise<void>;
     onClearError: () => void;
     onResetChat: () => void;
@@ -65,8 +65,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     projectRootPath,
     className = '',
 }) => {
-    const handleSend = useCallback(async (query: string) => {
-        return onSendMessage(query);
+    const handleSend = useCallback(async (query: string, options?: { skipGating?: boolean }) => {
+        return onSendMessage(query, options);
     }, [onSendMessage]);
 
     const handleCancel = useCallback(async () => {

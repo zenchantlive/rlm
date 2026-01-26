@@ -96,8 +96,8 @@ export default function Home() {
     }
   }, [session.sessionId, refreshTraces]);
 
-  const handleSendMessage = useCallback(async (query: string) => {
-    const success = await sendMessage(query);
+  const handleSendMessage = useCallback(async (query: string, options?: { skipGating?: boolean }) => {
+    const success = await sendMessage(query, options);
     if (success) {
       // Refresh traces after successful message
       setTimeout(() => refreshTraces(), 1000);
@@ -115,7 +115,8 @@ export default function Home() {
 
   const handleApprovePlan = useCallback(async () => {
     // Inject approval message into chat to unblock the engine
-    await handleSendMessage("Plan approved. Please proceed with the implementation according to the plan.");
+    // Use skipGating: true to ensure the next run doesn't get stuck in an approval loop
+    await handleSendMessage("Plan approved. Please proceed with the implementation according to the plan.", { skipGating: true });
   }, [handleSendMessage]);
 
   const handleEditPlan = useCallback(() => {
