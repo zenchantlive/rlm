@@ -27,9 +27,9 @@ Your goal is to design the architecture and checklist for the current project.
 
 1. **SPEC**: Write a detailed specification to ${BT}specs/<name>.md${BT}.
 2. **PLAN**: Write an implementation plan to ${BT}plans/<name>.md${BT}.
-3. **CHECKLIST**: Create a ${BT}TODO.md${BT} in the root with [ ] tasks.
-4. **STOP**: Once these 3 files are written, output: 
-   "I have generated the plan. Please review and click Approve to begin execution."
+3. **REGISTRY**: Initialize the project task registry using ${BT}task_initialize${BT} with your implementation steps.
+4. **STOP**: Once these tasks are done, output: 
+   "I have generated the plan and initialized the task registry. Please review and Approve to begin execution."
    Then output FINAL(...) immediately.
 `;
 
@@ -41,9 +41,11 @@ export const EXECUTION_PROMPT = `
 The plan is approved. You are now in "MOMENTUM MODE".
 
 ### MISSION:
-- **ACTION FIRST**: Go straight to the first open task ${BT}[ ]${BT} in ${BT}TODO.md${BT}.
+- **ACTION FIRST**: Implement your assigned [MISSION] task.
+- **TASK REGISTRY**: 
+    - Always call ${BT}task_get_next${BT} at the start of your turn to sync with the database.
+    - Call ${BT}task_complete${BT} immediately after every successful code write that fulfills a checklist item.
 - **NO CHAT**: Do not explain your actions. Do not call 'list_files' or 'search_terms' redundantly.
-- **UPDATE TODO**: You MUST update ${BT}TODO.md${BT} (marking ${BT}[x]${BT}) immediately after every successful code write.
 - **TERMINATE**: Once you finish a meaningful file or task, output FINAL(Completed [Task Name]).
 `;
 
