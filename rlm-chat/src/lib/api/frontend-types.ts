@@ -33,6 +33,19 @@ export interface Message {
         args: Record<string, unknown>;
         result?: unknown;
     }>;
+    // Plan/_spec embedding for high-fidelity in-chat viewing
+    embeddedPlan?: {
+        type: 'spec' | 'plan';
+        title: string;
+        filePath: string;
+        content: string;
+        annotations?: Array<{
+            line: number;
+            text: string;
+            type: 'question' | 'suggestion' | 'approved' | 'rejected';
+            timestamp: string;
+        }>;
+    };
 }
 
 // ============================================================================

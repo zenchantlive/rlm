@@ -322,6 +322,19 @@ export class RLMEngine {
         };
     }
     /**
+     * Get the project anchor intent from context store.
+     */
+    private async getProjectAnchor(sessionId: string, projectId: string): Promise<string | null> {
+        const entries = this.contextStore.listEntries(sessionId, {
+            projectId,
+            type: 'turn_user',
+            limit: 1,
+            newest_first: false // Oldest first is the original intent
+        });
+        return entries.length > 0 ? entries[0].text : null;
+    }
+
+    /**
      * Main RLM loop: call LLM → execute tools → check for FINAL → repeat.
      */
     private async runLoop(
@@ -336,18 +349,22 @@ export class RLMEngine {
         const pivotKeywords = ['actually', 'wait', 'change', 'new requirement', 'new task', 'stop', 'instead', 'different'];
         const isPivot = pivotKeywords.some(kw => run.query.toLowerCase().includes(kw));
 
-        // 2. Select System Prompt based on REAL state
-        const systemPrompt = await this.getSystemPrompt(run.mode, run.query, toolRuntime, isPivot);
+        // 2. Resolve Project Anchor (Original Intent)
+        const anchorGoal = await this.getProjectAnchor(run.sessionId, run.projectId) || run.query;
+
+        // 3. Select System Prompt based on REAL state
+        const systemPrompt = await this.getSystemPrompt(run.mode, anchorGoal, toolRuntime, isPivot);
         
         const messages: LLMMessage[] = [
             { role: 'system', content: systemPrompt }
         ];
 
-        // 3. Inject PIVOT notice if needed
+        // 4. Inject PIVOT notice if needed
         if (isPivot) {
+            const { PIVOT_INJECTION } = await import('../agent/prompts');
             messages.push({
                 role: 'system',
-                content: `[PIVOT NOTICE] REDIRECTION DETECTED. You are now in REVISION MODE. Do not write implementation code until the revised plan is approved.`
+                content: PIVOT_INJECTION
             });
         }
 
